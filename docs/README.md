@@ -9,6 +9,7 @@ This directory contains the maintained documentation for the current application
 - [Design system](design/README.md) — current identity, visual foundations, tokens, components, and interaction conventions.
 - [Quality contracts](quality/README.md) — behavior and acceptance requirements.
 - [Implementation roadmap](roadmap.md) — planned work, not a description of current implementation.
+- [Consistency audit execution plan](audits/2026-12-27-consistency-audit-plan.md) — approved audit scope and phased execution plan; not yet executed.
 
 ## Documentation authority
 
