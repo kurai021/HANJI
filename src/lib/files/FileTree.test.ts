@@ -39,6 +39,18 @@ describe('FileTree keyboard actions', () => {
     expect(screen.getByText('New folder', { selector: 'label' })).toBeTruthy();
   });
 
+  it('applies tree shortcuts from controls inside the file tree', async () => {
+    const { service } = setup();
+    await service.openPath('/notes');
+    renderTree(service);
+    const newFileButton = screen.getByRole('button', { name: 'New file' });
+    newFileButton.focus();
+
+    await fireEvent.keyDown(newFileButton, { key: 'n', ctrlKey: true });
+
+    expect(screen.getByText('New Markdown file')).toBeTruthy();
+  });
+
   it('keeps rename and delete available on the tree', async () => {
     const { service } = setup();
     await service.openPath('/notes');

@@ -3,15 +3,15 @@
 - Date: 2026-12-27.
 - Branch: `audit/2026-12-27-consistency`.
 - Scope: final verification of the accepted Phases 1–3 state. Optional Phase 4 improvements were not opened.
-- Starting point: `397b5ec`, 11 commits ahead of `master`; this report is committed as the final audit record.
+- Starting point: the isolated audit branch based on `master` at `3b75ad3`; this report is committed as the final audit record.
 - `master` was not modified, merged, or rebased.
 
 ## Final artifacts
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `HANJI_26.12.1_aarch64.AppImage` | `e1285d9a76c6b822d2cd295e7c16c472eea4c8b5cdf2e27a3d05326a309390db` |
-| `HANJI_26.12.1_arm64.deb` | `0f2eb5e55c7b331f6ddc1d61e5554385e195f37befb700036876259ed1707f68` |
+| `HANJI_26.12.1_aarch64.AppImage` | `b3dd2e5810b062b7b4bddba043d75836d83bf8181ed669d4b78c86d2889f46c2` |
+| `HANJI_26.12.1_arm64.deb` | `e98a35f79054ee7149a781627e547a160500895d9ba98628038a96e4dd4a9abc` |
 
 The build was produced after the Phase 3 version/metadata changes. Rebuilding
 changes artifact hashes, so these values are specific to this final
@@ -25,7 +25,7 @@ verification build.
 | `npm run check:version` | Passed: all version sources equal `26.12.1`. |
 | `npm run typecheck` | Passed with pre-existing warnings: 0 errors, 50 Svelte warnings in 7 files. |
 | `npm run lint` | Passed: ESLint and Prettier. |
-| `npm test` | Passed: 42 test files, 263 tests. |
+| `npm test` | Passed: 42 test files, 264 tests. |
 | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` | Passed. |
 | `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` | Passed. |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Passed: 10 Rust tests. |
@@ -107,6 +107,16 @@ These are documented constraints, not hidden failures:
 - The audit plan, status, README, and checkpoint documents now reflect the
   executed phases and this final verification record.
 - Persistent `mdwriter` identifiers and internal event names remain intact.
+
+## Final review adjustment
+
+A final diff review found that tree-level shortcuts were attached only to the
+scroll container, so focus on tree action buttons could fall through to global
+shortcuts. Shortcut delegation now lives on the outer file-tree container,
+ignores text inputs, and has a regression test for the New file button. The
+final suite is 264 tests; the artifacts above were rebuilt after this fix.
+The adjustment is covered by component tests; the previously exercised
+package flows are unchanged.
 
 ## Conclusion
 

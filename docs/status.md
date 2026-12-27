@@ -65,7 +65,7 @@ Checks run during Phase 5 final verification on the current branch:
 - `npm run check:version`: passed; all version metadata equals `26.12.1`.
 - `npm run typecheck`: passed with 0 errors and 50 pre-existing Svelte warnings across 7 files.
 - `npm run lint`: passed.
-- `npm test`: 42 test files, 263 tests passed.
+- `npm test`: 42 test files, 264 tests passed.
 - `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test`: passed; 10 Rust tests passed.
 - `npm run tauri build`: passed, producing AppImage and `.deb` artifacts for the host architecture.
 - Packaged AppImage and extracted `.deb` smoke checks passed as recorded in [Final verification](audits/2026-12-27-final-verification.md).

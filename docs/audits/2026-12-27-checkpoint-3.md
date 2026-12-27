@@ -69,14 +69,14 @@
 | Release tag/version check logic | Passed locally | `26.12.1` accepted; `26.12` rejected against canonical `26.12.1`. No tag was pushed. |
 | `npm run typecheck` | Passed with pre-existing warnings | 0 errors; 50 Svelte warnings across 7 files. |
 | `npm run lint` | Passed | ESLint and Prettier checks passed. |
-| `npm test` | Passed | 42 test files, 263 tests passed (includes AboutDialog runtime-version tests). |
+| `npm test` | Passed | 42 test files, 264 tests passed after the final file-tree shortcut regression test was added. |
 | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` | Passed | No formatting differences. |
 | `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` | Passed | No warnings. |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Passed | 10 Rust tests passed. |
 | `npm run tauri build` | Passed | AppImage and `.deb` built with the version check active. |
 | `git diff --check` | Passed | No whitespace errors. |
 
-New AppImage SHA-256: `2cc253f16b1bbf7ebb845e2a932998c4e937460386fa660b8e4c5efcf5327ad1`.
+Final verification AppImage SHA-256: `b3dd2e5810b062b7b4bddba043d75836d83bf8181ed669d4b78c86d2889f46c2`. Final `.deb` SHA-256: `e98a35f79054ee7149a781627e547a160500895d9ba98628038a96e4dd4a9abc`.
 
 ## Limitations retained for final validation
 
