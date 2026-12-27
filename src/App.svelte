@@ -24,6 +24,7 @@
     DocumentManager,
     ExternalChangeConflictError,
     type ExternalConflictKind,
+    type ExternalFileVersion,
     type DocumentId,
     type DocumentManagerSnapshot,
   } from './lib/documents';
@@ -129,6 +130,7 @@
     id: DocumentId;
     name: string;
     kind: ExternalConflictKind;
+    version: ExternalFileVersion;
     action: 'save' | 'save-all' | 'close-tab' | 'close-window';
   } | null>(null);
 
@@ -661,6 +663,7 @@
       id: error.documentId,
       name: document?.name ?? 'Document',
       kind: error.kind,
+      version: error.version,
       action,
     };
     conflictError = '';
@@ -739,11 +742,18 @@
 
     try {
       await fileService.save(request.id, {
-        resolveConflict: request.kind === 'missing' ? 'recreate' : 'overwrite',
+        resolveConflict:
+          request.kind === 'missing'
+            ? { strategy: 'recreate', expectedVersion: request.version }
+            : { strategy: 'overwrite', expectedVersion: request.version },
       });
     } catch (error) {
       if (error instanceof ExternalChangeConflictError) {
-        conflictRequest = { ...request, kind: error.kind };
+        conflictRequest = {
+          ...request,
+          kind: error.kind,
+          version: error.version,
+        };
         conflictError = error.message;
         return;
       }
@@ -1428,6 +1438,10 @@
         if (dirtyCount > 0) {
           closeWindowError = flushError;
           closeWindowOpen = true;
+          return false;
+        }
+        if (flushError) {
+          closeWindowError = flushError;
           return false;
         }
         return true;

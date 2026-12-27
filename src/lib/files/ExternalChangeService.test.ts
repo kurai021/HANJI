@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DocumentManager } from '../documents';
-import { MemoryPlatform } from '../platform';
+import { MemoryPlatform, type Platform } from '../platform';
 import { ExternalChangeService } from './ExternalChangeService';
 
 const services: ExternalChangeService[] = [];
@@ -115,6 +115,59 @@ describe('ExternalChangeService', () => {
 
     await vi.waitFor(() => expect(platform.watcherCount).toBe(0));
     expect(documents.getSnapshot().documents).toEqual([]);
+  });
+
+  it('ignores an older read that completes after a newer watcher event', async () => {
+    const { platform, documents, document } = await setup();
+    const originalRead = platform.readTextFile.bind(platform);
+    let resolveFirstRead:
+      | ((file: Awaited<ReturnType<Platform['readTextFile']>>) => void)
+      | undefined;
+    let markFirstReadStarted: () => void = () => undefined;
+    const firstReadStarted = new Promise<void>((resolve) => {
+      markFirstReadStarted = resolve;
+    });
+    let readCount = 0;
+
+    vi.spyOn(platform, 'readTextFile').mockImplementation(async (path) => {
+      readCount += 1;
+      if (readCount === 1) {
+        const firstVersion = await originalRead(path);
+        markFirstReadStarted();
+        return new Promise((resolve) => {
+          resolveFirstRead = resolve;
+        }).then(() => firstVersion);
+      }
+      return originalRead(path);
+    });
+
+    await platform.writeTextFile('/notes/a.md', 'first external version');
+    platform.emitWatch(['/notes/a.md']);
+    await firstReadStarted;
+
+    await platform.writeTextFile('/notes/a.md', 'latest external version');
+    platform.emitWatch(['/notes/a.md']);
+
+    await vi.waitFor(() =>
+      expect(documents.getEditorState(document.id).sliceDoc(0)).toBe(
+        'latest external version',
+      ),
+    );
+    expect(resolveFirstRead).toBeDefined();
+    resolveFirstRead?.({
+      path: '/notes/a.md',
+      content: 'first external version',
+      hasBom: false,
+      lineEnding: 'LF',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(documents.getEditorState(document.id).sliceDoc(0)).toBe(
+      'latest external version',
+    );
+    expect(documents.getSavedContent(document.id)).toBe(
+      'latest external version',
+    );
   });
 
   it('shares one watcher per directory and removes it on stop', async () => {

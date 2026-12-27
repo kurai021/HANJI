@@ -177,6 +177,35 @@ describe('RecoveryService', () => {
     writeSpy.mockRestore();
   });
 
+  it('keeps a failed snapshot pending for a later flush', async () => {
+    const platform = new MemoryPlatform();
+    const source = newManager('source');
+    const document = source.createUntitled();
+    const edited = source
+      .getEditorState(document.id)
+      .update({ changes: { from: 0, insert: 'draft' } }).state;
+    source.updateEditorState(document.id, edited);
+
+    const originalWriteJson = platform.writeJson.bind(platform);
+    let fail = true;
+    vi.spyOn(platform, 'writeJson').mockImplementation(async (key, value) => {
+      if (fail) throw new Error('recovery storage failed');
+      await originalWriteJson(key, value);
+    });
+
+    const recovery = new RecoveryService(platform);
+    recovery.schedule(source);
+    await expect(recovery.flush()).rejects.toThrow('recovery storage failed');
+
+    fail = false;
+    await expect(recovery.flush()).resolves.toBeUndefined();
+
+    const stored = await platform.readJson<{
+      documents: Array<{ content: string }>;
+    }>(RECOVERY_STORAGE_KEY);
+    expect(stored?.documents.map((entry) => entry.content)).toEqual(['draft']);
+  });
+
   it('restores missing files as missing without discarding content', async () => {
     const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
     const source = newManager('source');

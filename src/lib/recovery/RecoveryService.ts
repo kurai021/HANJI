@@ -40,6 +40,7 @@ export class RecoveryService {
   private readonly debounceMs: number;
   private readonly onError?: (error: unknown) => void;
   private pendingManager: DocumentManager | null = null;
+  private pendingRevision = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private writeChain: Promise<void> = Promise.resolve();
 
@@ -53,6 +54,7 @@ export class RecoveryService {
 
   schedule(manager: DocumentManager): void {
     this.pendingManager = manager;
+    this.pendingRevision += 1;
     if (this.timer) return;
 
     this.timer = setTimeout(() => {
@@ -69,12 +71,22 @@ export class RecoveryService {
 
     const manager = this.pendingManager;
     if (!manager) return;
+    const revision = this.pendingRevision;
     this.pendingManager = null;
 
     const snapshot = this.capture(manager);
-    await this.enqueueWrite(() =>
-      this.platform.writeJson(RECOVERY_STORAGE_KEY, snapshot),
-    );
+    try {
+      await this.enqueueWrite(() =>
+        this.platform.writeJson(RECOVERY_STORAGE_KEY, snapshot),
+      );
+    } catch (error) {
+      // Keep the snapshot pending so a later close attempt cannot silently
+      // succeed without persisting it. A newer schedule/discard wins instead.
+      if (this.pendingRevision === revision) {
+        this.pendingManager = manager;
+      }
+      throw error;
+    }
   }
 
   async restore(manager: DocumentManager): Promise<boolean> {
@@ -112,6 +124,7 @@ export class RecoveryService {
 
   async clear(): Promise<void> {
     this.pendingManager = null;
+    this.pendingRevision += 1;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -126,6 +139,7 @@ export class RecoveryService {
     documentIds: readonly DocumentId[],
   ): Promise<void> {
     this.pendingManager = null;
+    this.pendingRevision += 1;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;

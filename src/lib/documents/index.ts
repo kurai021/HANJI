@@ -16,5 +16,6 @@ export {
   suggestedFileName,
   type ConflictResolution,
   type ExternalConflictKind,
+  type ExternalFileVersion,
   type SaveResult,
 } from './DocumentFileService';

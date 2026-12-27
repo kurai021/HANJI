@@ -13,6 +13,7 @@ export class PreferencesService implements Readable<Preferences> {
   private readonly store = writable<Preferences>(DEFAULT_PREFERENCES);
   private state: Preferences = DEFAULT_PREFERENCES;
   private pending: Preferences | null = null;
+  private pendingRevision = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   readonly ready: Promise<void>;
 
@@ -30,6 +31,7 @@ export class PreferencesService implements Readable<Preferences> {
     await this.ready;
     this.setState(applyExclusiveModes(this.state, patch));
     this.pending = this.state;
+    this.pendingRevision += 1;
 
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
@@ -45,8 +47,16 @@ export class PreferencesService implements Readable<Preferences> {
     }
     const state = this.pending;
     if (!state) return;
+    const revision = this.pendingRevision;
     this.pending = null;
-    await this.platform.writeJson(STORAGE_KEY, state);
+    try {
+      await this.platform.writeJson(STORAGE_KEY, state);
+    } catch (error) {
+      if (this.pendingRevision === revision) {
+        this.pending = state;
+      }
+      throw error;
+    }
   }
 
   private async load(): Promise<void> {

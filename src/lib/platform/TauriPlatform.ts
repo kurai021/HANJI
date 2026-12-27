@@ -5,8 +5,10 @@ import {
   readFile,
   readDir,
   rename,
+  stat,
   watch,
   writeFile,
+  type FileInfo,
 } from '@tauri-apps/plugin-fs';
 import {
   isPermissionGranted,
@@ -122,7 +124,12 @@ export class TauriPlatform implements Platform {
   }
 
   async readTextFile(path: string): Promise<TextFileContent> {
-    return decodeTextFile(path, await readFile(path));
+    const bytes = await readFile(path);
+    const info = await stat(path).catch(() => null);
+    return {
+      ...decodeTextFile(path, bytes),
+      ...(info ? { version: fileVersion(info) } : {}),
+    };
   }
 
   async readFile(path: string): Promise<Uint8Array> {
@@ -242,6 +249,16 @@ export class TauriPlatform implements Platform {
   private async allowDocumentDirectory(path: string): Promise<void> {
     await invoke('allow_document_directory', { path });
   }
+}
+
+function fileVersion(info: FileInfo): string {
+  return [
+    info.dev ?? 'dev',
+    info.ino ?? 'ino',
+    info.size,
+    info.mtime?.getTime() ?? 'mtime',
+    info.birthtime?.getTime() ?? 'birthtime',
+  ].join(':');
 }
 
 function compareEntries(left: DirectoryEntry, right: DirectoryEntry): number {

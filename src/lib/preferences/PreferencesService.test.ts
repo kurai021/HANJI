@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MemoryPlatform } from '../platform';
 import { DEFAULT_PREFERENCES } from './Preferences';
 import { parsePreferences, PreferencesService } from './PreferencesService';
@@ -26,6 +26,27 @@ describe('PreferencesService', () => {
       fontSize: 20,
       syntaxColors: false,
     });
+  });
+
+  it('keeps a failed update pending for a later flush', async () => {
+    const platform = new MemoryPlatform();
+    const service = new PreferencesService(platform);
+    await service.ready;
+    await service.update({ theme: 'dark' });
+
+    const originalWriteJson = platform.writeJson.bind(platform);
+    let fail = true;
+    vi.spyOn(platform, 'writeJson').mockImplementation(async (key, value) => {
+      if (fail) throw new Error('preferences storage failed');
+      await originalWriteJson(key, value);
+    });
+
+    await expect(service.flush()).rejects.toThrow('preferences storage failed');
+    fail = false;
+    await expect(service.flush()).resolves.toBeUndefined();
+
+    const stored = await platform.readJson<{ theme?: string }>('preferences');
+    expect(stored?.theme).toBe('dark');
   });
 
   it('validates and clamps malformed stored values', () => {

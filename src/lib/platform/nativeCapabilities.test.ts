@@ -31,6 +31,7 @@ describe('native capability set', () => {
         'fs:allow-read-dir',
         'fs:allow-read-file',
         'fs:allow-rename',
+        'fs:allow-stat',
         'fs:allow-watch',
         'fs:allow-unwatch',
         'fs:allow-write-file',

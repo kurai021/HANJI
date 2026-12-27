@@ -23,6 +23,18 @@ describe('MemoryPlatform', () => {
     });
   });
 
+  it('changes the version token when a file is rewritten in place', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'same text' });
+    const first = await platform.readTextFile('/notes/a.md');
+    expect(first.version).toBeDefined();
+
+    await platform.writeTextFile('/notes/a.md', 'same text');
+
+    const second = await platform.readTextFile('/notes/a.md');
+    expect(second.version).toBeDefined();
+    expect(second.version).not.toBe(first.version);
+  });
+
   it('uses explicit dialog and notification queues', async () => {
     const platform = new MemoryPlatform();
     platform.openFileQueue.push('/notes/open.md');

@@ -67,20 +67,28 @@
 - Mermaid rendering uses Mermaid `securityLevel: 'strict'` and sanitizes SVG output with DOMPurify (existing behavior confirmed against H2 scope).
 - Production `csp` no longer contains development WebSocket origins; they are kept only in `devCsp`. Added config tests and verified the release binary embeds the production CSP value.
 
+### Post-review corrections (R1–R3)
+
+- **R1 — flush failure blocks close.** `App.svelte` no longer allows a clean session to exit when either `recovery.flush()` or `preferencesService.flush()` rejects. Both errors are surfaced through the visible application error banner; dirty sessions also retain the close-window dialog error path. `RecoveryService` and `PreferencesService` keep a failed snapshot/update pending so a subsequent close attempt actually retries persistence rather than treating an empty pending state as success. A discard or newer update supersedes an in-flight failed flush.
+- **R2 — overwrite authorization is version-bound.** `ExternalChangeConflictError` carries the exact `ExternalFileVersion` observed when the conflict was raised. The version contains decoded content, BOM/line-ending state, and an optional platform identity token. `App.svelte` passes that version back as `expectedVersion`; `DocumentFileService` re-reads immediately before writing and rejects stale authorization with a new conflict. A concurrent change B → C, a missing file that reappears, or a same-content rewrite with a new identity token cannot be overwritten using the earlier confirmation. Clean documents still take the safe auto-reload path.
+- **R2 platform identity/TOCTOU limitation.** Tauri reads attach a best-effort `dev:ino:size:mtime:birthtime` token using the fs `stat` command (new `fs:allow-stat` capability); `MemoryPlatform` uses a monotonically increasing per-file revision. If `stat` is unavailable, the comparison falls back to decoded content plus text encoding. The platform still has no atomic compare-and-write primitive: the final pre-write read narrows but cannot eliminate the TOCTOU window before `writeTextFile`. A write from another process inside that window can still be overwritten; this cannot be prevented through the current platform boundary.
+- **R3 — stale watcher reads cannot apply.** `ExternalChangeService` assigns a monotonically increasing generation per document for every watcher refresh. Results are applied only if they still belong to the latest generation and the document remains open. Stop invalidates outstanding generations. Tests force two reads to complete in reverse order and verify the newest version wins while the closed-document guard remains covered.
+- Regression coverage was added for R1 (recovery and preferences failures with all documents clean), R2 (B → C, file reappearance, same-content identity change, UI re-prompt), R3 (reverse-order reads), and pending-flush retry behavior in `RecoveryService` and `PreferencesService`.
+
 ## Verification results
 
 All results below were observed after the final Phase 1 source and test changes.
 
-| Check | Result | Notes |
-|---|---|---|
-| `npm run typecheck` | Passed with pre-existing warnings | 0 errors; 50 Svelte warnings across 7 files, unchanged from baseline. |
-| `npm run lint` | Passed | ESLint and Prettier checks passed. |
-| `npm test` | Passed | 38 test files, 215 tests passed (baseline: 37 files, 181 tests; +1 file, +34 tests). |
-| `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` | Passed | No formatting differences. |
-| `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` | Passed | No warnings. |
-| `cargo test --manifest-path src-tauri/Cargo.toml` | Passed | 8 Rust tests passed (baseline: 4). |
-| `npm run tauri build` | Passed | Release binary and both bundles built successfully. |
-| `git diff --check` | Passed | No whitespace errors. |
+| Check                                                              | Result                            | Notes                                                                                |
+| ------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------ |
+| `npm run typecheck`                                                | Passed with pre-existing warnings | 0 errors; 50 Svelte warnings across 7 files, unchanged from baseline.                |
+| `npm run lint`                                                     | Passed                            | ESLint and Prettier checks passed.                                                   |
+| `npm test`                                                         | Passed                            | 38 test files, 225 tests passed (baseline: 37 files, 181 tests; +1 file, +44 tests). |
+| `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`        | Passed                            | No formatting differences.                                                           |
+| `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` | Passed                            | No warnings.                                                                         |
+| `cargo test --manifest-path src-tauri/Cargo.toml`                  | Passed                            | 8 Rust tests passed (baseline: 4).                                                   |
+| `npm run tauri build`                                              | Passed                            | Release binary and both bundles built successfully.                                  |
+| `git diff --check`                                                 | Passed                            | No whitespace errors.                                                                |
 
 New test coverage includes:
 
@@ -88,6 +96,9 @@ New test coverage includes:
 - clean auto-reload, dirty changed-file conflict, missing-file recreation, Save As conflict path, Save All conflict propagation, recovery conflict on startup;
 - conflict during close-tab and close-window (cancel, overwrite, Save As cancel/failure, reload failure);
 - close-window Save all success, cancel, discard snapshot cleanup, partial Save All failure, recovery flush error, discard/exit failure recovery tracking;
+- clean-session close blocking on recovery/preferences flush failure and retry of failed pending flushes;
+- stale overwrite authorization (B → C), recreated-file version changes, same-content identity changes, and UI re-prompt;
+- reverse-order concurrent watcher reads and closed-document protection;
 - recovery snapshot discard serialization and discard failure behavior;
 - Rust traversal/symlink/scope/asset/navigation tests;
 - capability/CSP assertions;
@@ -102,11 +113,12 @@ Build bundles produced:
 
 - Interactive real-package validation of native open/save dialogs, CLI arguments, drag-and-drop, external conflicts, recovery after kill, close flow, printing, and `.txt` behavior by surface was not performed during Phase 1. Automated UI tests use `MemoryPlatform`, and the build confirms the capability/CSP configuration compiles and packages, but it cannot exercise native dialogs or OS file watcher events. These remain for Phase 5 manual validation and are required before release acceptance.
 - `ExternalChangeService` behavior is covered with memory-platform watcher events; real OS watcher behavior has not been exercised manually.
+- R2's TOCTOU window is mitigated, not eliminated: the current platform has no atomic compare-and-write primitive. Real-package testing of the B → C race and of `stat`-based identity changes across replacement/rename remains required. When `stat` is unavailable or returns no usable identity, only decoded content and encoding are compared.
 - H2 handling covers raw HTML and Mermaid's sanitized SVG path; a visual check of preview/Mermaid/KaTeX rendering in the packaged app remains for Phase 5.
 - Phase 2 items remain untouched, including H5 duplicate drag-and-drop delivery, D5/D6/D7 keymap and Command Palette work, D8/D9/H7/H14 recovery items, H6 file tree, D11/D12/H16 CLI/drag-and-drop lifecycle and startup races, H15 SplitView scroll synchronization, and D14 font fallback alignment.
 - `.txt` support by surface is still inconsistent between dialogs/Quick Open and Rust CLI `markdown_paths` filtering; this is recorded for Phase 2 verification/documentation work.
 - Version metadata mismatch (`package.json` `26.12.0` vs Cargo/Tauri `26.12.1`) remains as recorded in Phase 0 and is scheduled for Phase 3 (D15).
-- Phase 1 changes are uncommitted in the working tree; no commit was created without explicit instruction.
+- Phase 1 was committed on the audit branch as `13d0346`. The R1–R3 review fixes remain uncommitted pending review; no commit was created for them and `master` was not modified.
 
 ## Review gate
 

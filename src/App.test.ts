@@ -623,6 +623,70 @@ describe('HANJI application shell', () => {
     ).resolves.toMatchObject({ content: 'final draft' });
   });
 
+  it('blocks closing a clean session when a recovery flush fails', async () => {
+    const platform = new MemoryPlatform();
+    render(App, { props: { platform } });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Saved'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({ changes: { from: 0, insert: 'temporary' } });
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: '' },
+    });
+
+    const originalWriteJson = platform.writeJson.bind(platform);
+    vi.spyOn(platform, 'writeJson').mockImplementation(async (key, value) => {
+      if (key === 'recovery') throw new Error('recovery storage failed');
+      await originalWriteJson(key, value);
+    });
+
+    const closeRequest = platform.window.requestClose();
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'recovery storage failed',
+      ),
+    );
+    expect(platform.window.closed).toBe(false);
+    expect(screen.getByRole('status').textContent).toContain('Saved');
+    await closeRequest;
+  });
+
+  it('blocks closing a clean session when a preferences flush fails', async () => {
+    const platform = new MemoryPlatform();
+    render(App, { props: { platform } });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Saved'),
+    );
+
+    const originalWriteJson = platform.writeJson.bind(platform);
+    vi.spyOn(platform, 'writeJson').mockImplementation(async (key, value) => {
+      if (key === 'preferences') {
+        throw new Error('preferences storage failed');
+      }
+      await originalWriteJson(key, value);
+    });
+
+    await fireEvent.keyDown(window, {
+      key: 'L',
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    const closeRequest = platform.window.requestClose();
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'preferences storage failed',
+      ),
+    );
+    expect(platform.window.closed).toBe(false);
+    expect(screen.getByRole('status').textContent).toContain('Saved');
+    await closeRequest;
+  });
+
   it('shows recovery flush errors when closing with unsaved changes', async () => {
     const platform = new MemoryPlatform();
     render(App, { props: { platform } });
@@ -659,6 +723,51 @@ describe('HANJI application shell', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await closeRequest;
     expect(platform.window.closed).toBe(false);
+  });
+
+  it('requires a fresh overwrite confirmation when the file changes again', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'local edit' },
+    });
+    await platform.writeTextFile('/notes/a.md', 'version B');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
+    await screen.findByRole('dialog', { name: 'File changed on disk' });
+
+    await platform.writeTextFile('/notes/a.md', 'version C');
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Overwrite with my version' }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'changed before saving',
+      ),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'File changed on disk' }),
+    ).toBeTruthy();
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'version C',
+    });
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Overwrite with my version' }),
+    );
+    await waitFor(async () => {
+      await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject(
+        { content: 'local edit' },
+      );
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('closes the window after overwriting a conflicting document', async () => {

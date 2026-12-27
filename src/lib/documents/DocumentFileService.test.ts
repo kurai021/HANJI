@@ -25,6 +25,18 @@ function edit(manager: DocumentManager, id: string, content: string) {
   );
 }
 
+async function expectConflict(
+  promise: Promise<unknown>,
+): Promise<ExternalChangeConflictError> {
+  try {
+    await promise;
+  } catch (error) {
+    expect(error).toBeInstanceOf(ExternalChangeConflictError);
+    return error as ExternalChangeConflictError;
+  }
+  throw new Error('Expected an external change conflict');
+}
+
 describe('DocumentFileService', () => {
   it('opens a selected file and reuses its existing tab', async () => {
     const { manager, platform, service } = setup({ '/notes/a.md': '# A' });
@@ -165,21 +177,136 @@ describe('DocumentFileService', () => {
     edit(manager, document.id, 'local edit');
     await platform.writeTextFile('/notes/a.md', 'external edit');
 
-    await expect(service.save(document.id)).rejects.toBeInstanceOf(
-      ExternalChangeConflictError,
-    );
+    const conflict = await expectConflict(service.save(document.id));
+    expect(conflict.version).toMatchObject({
+      state: 'present',
+      content: 'external edit',
+    });
     await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
       content: 'external edit',
     });
     expect(manager.isDirty(document.id)).toBe(true);
 
     await expect(
-      service.save(document.id, { resolveConflict: 'overwrite' }),
+      service.save(document.id, {
+        resolveConflict: {
+          strategy: 'overwrite',
+          expectedVersion: conflict.version,
+        },
+      }),
     ).resolves.toBe('saved');
     await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
       content: 'local edit',
     });
     expect(manager.isDirty(document.id)).toBe(false);
+  });
+
+  it('rejects an overwrite authorized for an older disk version', async () => {
+    const { manager, platform, service } = setup({ '/notes/a.md': 'saved' });
+    const document = await service.openPath('/notes/a.md');
+    edit(manager, document.id, 'local edit');
+
+    await platform.writeTextFile('/notes/a.md', 'version B');
+    const firstConflict = await expectConflict(service.save(document.id));
+
+    await platform.writeTextFile('/notes/a.md', 'version C');
+    const staleAuthorization = await expectConflict(
+      service.save(document.id, {
+        resolveConflict: {
+          strategy: 'overwrite',
+          expectedVersion: firstConflict.version,
+        },
+      }),
+    );
+
+    expect(staleAuthorization).toMatchObject({
+      kind: 'changed',
+      authorizationRejected: true,
+    });
+    expect(staleAuthorization.version).toMatchObject({
+      state: 'present',
+      content: 'version C',
+    });
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'version C',
+    });
+    expect(manager.isDirty(document.id)).toBe(true);
+
+    await expect(
+      service.save(document.id, {
+        resolveConflict: {
+          strategy: 'overwrite',
+          expectedVersion: staleAuthorization.version,
+        },
+      }),
+    ).resolves.toBe('saved');
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'local edit',
+    });
+  });
+
+  it('rejects an overwrite when the file version changed with identical content', async () => {
+    const { manager, platform, service } = setup({ '/notes/a.md': 'saved' });
+    const document = await service.openPath('/notes/a.md');
+    edit(manager, document.id, 'local edit');
+    await platform.writeTextFile('/notes/a.md', 'same external text');
+    const firstConflict = await expectConflict(service.save(document.id));
+    expect(firstConflict.version).toMatchObject({
+      state: 'present',
+      identity: expect.any(String),
+    });
+
+    await platform.writeTextFile('/notes/a.md', 'same external text');
+    const staleAuthorization = await expectConflict(
+      service.save(document.id, {
+        resolveConflict: {
+          strategy: 'overwrite',
+          expectedVersion: firstConflict.version,
+        },
+      }),
+    );
+
+    expect(staleAuthorization).toMatchObject({
+      kind: 'changed',
+      authorizationRejected: true,
+    });
+    expect(staleAuthorization.version).toMatchObject({
+      state: 'present',
+      content: 'same external text',
+      identity: expect.any(String),
+    });
+    expect(staleAuthorization.version).not.toEqual(firstConflict.version);
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'same external text',
+    });
+  });
+
+  it('rejects recreating a file that appeared after the conflict', async () => {
+    const { manager, platform, service } = setup({ '/notes/a.md': 'saved' });
+    const document = await service.openPath('/notes/a.md');
+    edit(manager, document.id, 'local edit');
+    await platform.moveToTrash('/notes/a.md');
+
+    const firstConflict = await expectConflict(service.save(document.id));
+    expect(firstConflict).toMatchObject({ kind: 'missing' });
+
+    await platform.writeTextFile('/notes/a.md', 'new external file');
+    const staleAuthorization = await expectConflict(
+      service.save(document.id, {
+        resolveConflict: {
+          strategy: 'recreate',
+          expectedVersion: firstConflict.version,
+        },
+      }),
+    );
+
+    expect(staleAuthorization).toMatchObject({
+      kind: 'changed',
+      authorizationRejected: true,
+    });
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'new external file',
+    });
   });
 
   it('reloads a clean document when disk changes before save', async () => {
@@ -205,19 +332,18 @@ describe('DocumentFileService', () => {
     edit(manager, document.id, 'local edit');
     await platform.moveToTrash('/notes/a.md');
 
-    let caught: unknown;
-    try {
-      await service.save(document.id);
-    } catch (error) {
-      caught = error;
-    }
-
-    expect(caught).toBeInstanceOf(ExternalChangeConflictError);
-    expect((caught as ExternalChangeConflictError).kind).toBe('missing');
+    const conflict = await expectConflict(service.save(document.id));
+    expect(conflict.kind).toBe('missing');
+    expect(conflict.version).toEqual({ state: 'missing' });
     await expect(platform.exists('/notes/a.md')).resolves.toBe(false);
 
     await expect(
-      service.save(document.id, { resolveConflict: 'recreate' }),
+      service.save(document.id, {
+        resolveConflict: {
+          strategy: 'recreate',
+          expectedVersion: conflict.version,
+        },
+      }),
     ).resolves.toBe('saved');
     await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
       content: 'local edit',

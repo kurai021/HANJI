@@ -1,4 +1,9 @@
-import type { FileDialogFilter, Platform } from '../platform';
+import type {
+  FileDialogFilter,
+  LineEnding,
+  Platform,
+  TextFileContent,
+} from '../platform';
 import { editorContent } from '../editor/editorContent';
 import {
   DocumentManager,
@@ -13,21 +18,92 @@ export const MARKDOWN_FILE_FILTER: FileDialogFilter = {
 
 export type SaveResult = 'saved' | 'cancelled';
 export type ExternalConflictKind = 'changed' | 'missing';
-export type ConflictResolution = 'overwrite' | 'recreate';
+
+/**
+ * Exact on-disk version observed when a conflict was presented. It combines
+ * decoded content, text encoding, and the platform identity/version token when
+ * available. The token distinguishes a replacement or rewrite even when the
+ * decoded text is identical. Platforms without such metadata fall back to the
+ * content comparison only.
+ */
+export type ExternalFileVersion =
+  | {
+      readonly state: 'present';
+      readonly content: string;
+      readonly hasBom: boolean;
+      readonly lineEnding: LineEnding;
+      readonly identity?: string;
+    }
+  | { readonly state: 'missing' };
+
+export type ConflictResolution =
+  | {
+      readonly strategy: 'overwrite';
+      readonly expectedVersion: ExternalFileVersion;
+    }
+  | {
+      readonly strategy: 'recreate';
+      readonly expectedVersion: ExternalFileVersion;
+    };
 
 export class ExternalChangeConflictError extends Error {
   constructor(
     readonly documentId: DocumentId,
     readonly kind: ExternalConflictKind,
     readonly path: string,
+    readonly version: ExternalFileVersion,
+    readonly authorizationRejected = false,
   ) {
     super(
-      kind === 'missing'
-        ? `File is missing or inaccessible: ${path}`
-        : `File changed on disk: ${path}`,
+      authorizationRejected
+        ? `The on-disk version changed before saving; review it before continuing: ${path}`
+        : kind === 'missing'
+          ? `File is missing or inaccessible: ${path}`
+          : `File changed on disk: ${path}`,
     );
     this.name = 'ExternalChangeConflictError';
   }
+}
+
+function sameVersion(
+  left: ExternalFileVersion,
+  right: ExternalFileVersion,
+): boolean {
+  if (left.state !== right.state) return false;
+  if (left.state === 'missing' || right.state === 'missing') return true;
+  return (
+    left.content === right.content &&
+    left.hasBom === right.hasBom &&
+    left.lineEnding === right.lineEnding &&
+    left.identity === right.identity
+  );
+}
+
+function presentVersion(
+  file: Awaited<ReturnType<Platform['readTextFile']>>,
+): ExternalFileVersion {
+  return {
+    state: 'present',
+    content: file.content,
+    hasBom: file.hasBom,
+    lineEnding: file.lineEnding,
+    identity: file.version,
+  };
+}
+
+function conflictFor(
+  id: DocumentId,
+  path: string,
+  version: ExternalFileVersion,
+  authorizationRejected = false,
+): ExternalChangeConflictError {
+  return new ExternalChangeConflictError(
+    id,
+    version.state === 'missing' ? 'missing' : 'changed',
+    path,
+    version,
+    authorizationRejected,
+  );
 }
 
 export class DocumentFileService {
@@ -132,27 +208,50 @@ export class DocumentFileService {
     if (!document) throw new Error(`Unknown document: ${id}`);
 
     if (options.checkExternal) {
-      let disk: Awaited<ReturnType<Platform['readTextFile']>> | null = null;
+      let disk: ExternalFileVersion;
+      let diskFile: TextFileContent | null = null;
       try {
-        disk = await this.platform.readTextFile(path);
+        diskFile = await this.platform.readTextFile(path);
+        disk = presentVersion(diskFile);
       } catch {
-        if (options.resolveConflict !== 'recreate') {
-          throw new ExternalChangeConflictError(id, 'missing', path);
-        }
+        disk = { state: 'missing' };
       }
 
-      if (disk) {
-        const savedContent = this.manager.getSavedContent(id);
-        if (disk.content !== savedContent) {
-          if (!this.manager.isDirty(id)) {
-            this.manager.replaceFromDisk(id, disk);
-            return;
-          }
-          if (options.resolveConflict !== 'overwrite') {
-            throw new ExternalChangeConflictError(id, 'changed', path);
-          }
-        }
+      const savedContent = this.manager.getSavedContent(id);
+      if (
+        disk.state === 'present' &&
+        diskFile &&
+        disk.content !== savedContent &&
+        !this.manager.isDirty(id)
+      ) {
+        this.manager.replaceFromDisk(id, diskFile);
+        return;
       }
+
+      const resolution = options.resolveConflict;
+      if (resolution) {
+        // A confirmation only authorizes the exact version that produced the
+        // conflict. Re-read immediately before writing so a newer external
+        // version invalidates that authorization.
+        const matches =
+          sameVersion(resolution.expectedVersion, disk) &&
+          (resolution.strategy === 'overwrite'
+            ? disk.state === 'present'
+            : disk.state === 'missing');
+        if (!matches) {
+          throw conflictFor(id, path, disk, true);
+        }
+      } else if (disk.state === 'missing') {
+        throw conflictFor(id, path, disk);
+      } else if (disk.content !== savedContent) {
+        throw conflictFor(id, path, disk);
+      }
+
+      // The platform boundary has no atomic compare-and-write operation. The
+      // read above narrows, but cannot eliminate, the TOCTOU window between the
+      // final comparison and the unconditional write. Identity/version metadata
+      // is best-effort; when unavailable, only the decoded content and text
+      // encoding can be compared.
     }
 
     try {
