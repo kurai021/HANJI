@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -209,6 +210,54 @@ fn allow_opened_document(app: tauri::AppHandle, path: String) -> Result<(), Stri
     scope
         .allow_directory(directory, false)
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn save_store_atomic(
+    app: tauri::AppHandle,
+    file_name: String,
+    contents: String,
+) -> Result<(), String> {
+    // Keep the native command narrow: renderer code may only replace the
+    // application's settings store, not arbitrary files in the app data dir.
+    if file_name != "settings.json" {
+        return Err("Unsupported settings store path".into());
+    }
+    let path = app
+        .path()
+        .resolve(&file_name, BaseDirectory::AppData)
+        .map_err(|error| error.to_string())?;
+    atomic_write_file(&path, contents.as_bytes())
+}
+
+fn atomic_temp_path(path: &Path) -> PathBuf {
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("settings.json");
+    path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()))
+}
+
+fn atomic_write_file(path: &Path, contents: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Settings store has no parent directory".to_string())?;
+    std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let temporary = atomic_temp_path(path);
+
+    let result = (|| -> Result<(), String> {
+        let mut file = std::fs::File::create(&temporary).map_err(|error| error.to_string())?;
+        file.write_all(contents)
+            .map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+        std::fs::rename(&temporary, path).map_err(|error| error.to_string())?;
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
 }
 
 #[tauri::command]
@@ -554,6 +603,38 @@ mod tests {
             true
         ));
     }
+
+    #[test]
+    fn atomic_store_write_replaces_the_complete_file() {
+        let directory = temporary_directory("atomic-store");
+        let path = directory.join("settings.json");
+        fs::write(&path, "old").expect("initial store");
+
+        atomic_write_file(&path, br#"{"recovery":{"documents":[]}}"#).expect("atomic write");
+
+        assert_eq!(
+            fs::read_to_string(&path).expect("updated store"),
+            r#"{"recovery":{"documents":[]}}"#
+        );
+        assert!(!atomic_temp_path(&path).exists());
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
+
+    #[test]
+    fn atomic_store_write_failure_preserves_the_previous_file() {
+        let directory = temporary_directory("atomic-failure");
+        let path = directory.join("settings.json");
+        fs::write(&path, "previous complete snapshot").expect("initial store");
+        fs::create_dir(atomic_temp_path(&path)).expect("block temp file");
+
+        assert!(atomic_write_file(&path, b"partial replacement").is_err());
+        assert_eq!(
+            fs::read_to_string(&path).expect("previous store"),
+            "previous complete snapshot"
+        );
+
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -615,6 +696,7 @@ pub fn run() {
             allow_document_asset,
             allow_opened_document,
             take_initial_files,
+            save_store_atomic,
             spellcheck_words,
             exit_app
         ])
