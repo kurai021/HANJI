@@ -55,7 +55,13 @@ class TauriWindowController implements WindowController {
     return this.currentWindow.close();
   }
 
-  onCloseRequested(handler: () => void | Promise<void>): Promise<() => void> {
+  exit(): Promise<void> {
+    return invoke('exit_app');
+  }
+
+  onCloseRequested(
+    handler: () => boolean | void | Promise<boolean | void>,
+  ): Promise<() => void> {
     return this.currentWindow.onCloseRequested(async (event) => {
       event.preventDefault();
       if (this.closeRequested) return;
@@ -63,7 +69,11 @@ class TauriWindowController implements WindowController {
       this.closeRequested = true;
 
       try {
-        await handler();
+        const allowed = await handler();
+        if (allowed === false) {
+          this.closeRequested = false;
+          return;
+        }
         await invoke('exit_app');
       } catch (error) {
         this.closeRequested = false;

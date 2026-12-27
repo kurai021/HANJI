@@ -430,4 +430,591 @@ describe('HANJI application shell', () => {
       });
     });
   });
+
+  it('requires confirmation before overwriting an externally changed file', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'local edit' },
+    });
+    await platform.writeTextFile('/notes/a.md', 'external edit');
+
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    const conflict = await screen.findByRole('dialog', {
+      name: 'File changed on disk',
+    });
+    expect(conflict.textContent).toContain('a.md');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(view?.state.doc.toString()).toBe('local edit');
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'external edit',
+    });
+
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await screen.findByRole('dialog', { name: 'File changed on disk' });
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Overwrite with my version' }),
+    );
+    await waitFor(async () => {
+      await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject(
+        { content: 'local edit' },
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Saved'),
+    );
+  });
+
+  it('keeps a dirty tab open when edits occur during Save and Close', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'first edit' },
+    });
+
+    let releaseWrite: () => void = () => undefined;
+    let markWriteStarted: () => void = () => undefined;
+    const writeStarted = new Promise<void>((resolve) => {
+      markWriteStarted = resolve;
+    });
+    const originalWrite = platform.writeTextFile.bind(platform);
+    vi.spyOn(platform, 'writeTextFile').mockImplementationOnce(
+      async (path, content, options) => {
+        markWriteStarted();
+        await new Promise<void>((resolve) => {
+          releaseWrite = resolve;
+        });
+        await originalWrite(path, content, options);
+      },
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Close a.md' }));
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await writeStarted;
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'second edit' },
+    });
+    releaseWrite();
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'changed while saving',
+      ),
+    );
+    expect(screen.queryByRole('tab', { name: /a\.md/ })).not.toBeNull();
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'first edit',
+    });
+  });
+
+  it('confirms window close with unsaved changes and discards snapshots', async () => {
+    const platform = new MemoryPlatform();
+    render(App, { props: { platform } });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Saved'),
+    );
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({ changes: { from: 0, insert: 'discarded draft' } });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        'Unsaved changes',
+      ),
+    );
+
+    const firstClose = platform.window.requestClose();
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    expect(screen.getByText(/1 document has unsaved changes/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await firstClose;
+    expect(platform.window.closed).toBe(false);
+
+    const secondClose = platform.window.requestClose();
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Discard and close' }),
+    );
+    await waitFor(() => expect(platform.window.closed).toBe(true));
+    await secondClose;
+
+    const stored = await platform.readJson<{
+      documents: Array<{ content: string }>;
+    }>('recovery');
+    expect(stored?.documents ?? []).toEqual([]);
+  });
+
+  it('restores recovery tracking when Discard and close fails', async () => {
+    const platform = new MemoryPlatform();
+    render(App, { props: { platform } });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Saved'),
+    );
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({ changes: { from: 0, insert: 'kept draft' } });
+
+    vi.spyOn(platform.window, 'exit').mockRejectedValueOnce(
+      new Error('exit failed'),
+    );
+    const closeRequest = platform.window.requestClose();
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Discard and close' }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain('exit failed'),
+    );
+    expect(platform.window.closed).toBe(false);
+    await waitFor(
+      async () => {
+        const stored = await platform.readJson<{
+          documents: Array<{ content: string }>;
+        }>('recovery');
+        expect(stored?.documents.map((document) => document.content)).toEqual([
+          'kept draft',
+        ]);
+      },
+      { timeout: 2000 },
+    );
+    await closeRequest;
+  });
+
+  it('saves all documents and closes the window', async () => {
+    const platform = new MemoryPlatform();
+    platform.saveFileQueue.push('/notes/draft.md');
+    render(App, { props: { platform } });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Saved'),
+    );
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({ changes: { from: 0, insert: 'final draft' } });
+
+    const closeRequest = platform.window.requestClose();
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save all' }));
+    await waitFor(() => expect(platform.window.closed).toBe(true));
+    await closeRequest;
+    await expect(
+      platform.readTextFile('/notes/draft.md'),
+    ).resolves.toMatchObject({ content: 'final draft' });
+  });
+
+  it('shows recovery flush errors when closing with unsaved changes', async () => {
+    const platform = new MemoryPlatform();
+    render(App, { props: { platform } });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Saved'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({ changes: { from: 0, insert: 'draft' } });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        'Unsaved changes',
+      ),
+    );
+    const originalWriteJson = platform.writeJson.bind(platform);
+    vi.spyOn(platform, 'writeJson').mockImplementation(async (key, value) => {
+      if (key === 'recovery') throw new Error('recovery storage failed');
+      await originalWriteJson(key, value);
+    });
+
+    const closeRequest = platform.window.requestClose();
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Unsaved changes',
+    });
+    await waitFor(() =>
+      expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(
+        'recovery storage failed',
+      ),
+    );
+    expect(platform.window.closed).toBe(false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await closeRequest;
+    expect(platform.window.closed).toBe(false);
+  });
+
+  it('closes the window after overwriting a conflicting document', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'local edit' },
+    });
+    await platform.writeTextFile('/notes/a.md', 'external edit');
+
+    const closeRequest = platform.window.requestClose();
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save all' }));
+    await screen.findByRole('dialog', { name: 'File changed on disk' });
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Overwrite with my version' }),
+    );
+    await waitFor(() => expect(platform.window.closed).toBe(true));
+    await closeRequest;
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'local edit',
+    });
+  });
+
+  it('keeps the window open when Save all is cancelled', async () => {
+    const platform = new MemoryPlatform();
+    platform.saveFileQueue.push(null);
+    render(App, { props: { platform } });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Saved'),
+    );
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({ changes: { from: 0, insert: 'draft' } });
+
+    const closeRequest = platform.window.requestClose();
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save all' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain('was not saved'),
+    );
+    expect(platform.window.closed).toBe(false);
+    expect(screen.getByRole('tab', { name: /Untitled-1/ })).toBeTruthy();
+    await closeRequest;
+  });
+
+  it('reloads a clean document automatically when it changes on disk', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': '# Before' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+    await waitFor(() => expect(platform.watcherCount).toBeGreaterThan(0));
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view?.state.doc.toString()).toBe('# Before');
+
+    await platform.writeTextFile('/notes/a.md', '# After');
+    platform.emitWatch(['/notes/a.md']);
+
+    await waitFor(() => expect(view?.state.doc.toString()).toBe('# After'));
+    expect(screen.getByRole('status').textContent).toContain('Saved');
+    expect(screen.getByRole('status').textContent).not.toContain(
+      'Changed on disk',
+    );
+  });
+
+  it('handles an external conflict while closing a tab', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'local edit' },
+    });
+    await platform.writeTextFile('/notes/a.md', 'external edit');
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Close a\.md/ }));
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('dialog', { name: 'File changed on disk' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    expect(
+      screen.queryByRole('dialog', { name: 'File changed on disk' }),
+    ).toBeNull();
+    expect(screen.getByRole('tab', { name: /a\.md/ })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('dialog', { name: 'File changed on disk' });
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Overwrite with my version' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('tab', { name: /a\.md/ })).toBeNull(),
+    );
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'local edit',
+    });
+  });
+
+  it('keeps the window open when conflict Save As is cancelled or fails', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'local edit' },
+    });
+    await platform.writeTextFile('/notes/a.md', 'external edit');
+
+    const closeRequest = platform.window.requestClose();
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save all' }));
+    await screen.findByRole('dialog', { name: 'File changed on disk' });
+
+    platform.saveFileQueue.push(null);
+    await fireEvent.click(screen.getByRole('button', { name: 'Save As…' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Save As was cancelled',
+      ),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'File changed on disk' }),
+    ).toBeTruthy();
+    expect(platform.window.closed).toBe(false);
+
+    platform.saveFileQueue.push('/notes/copy.md');
+    vi.spyOn(platform, 'writeTextFile').mockRejectedValueOnce(
+      new Error('disk full'),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: 'Save As…' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Could not save /notes/copy.md',
+      ),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'File changed on disk' }),
+    ).toBeTruthy();
+    expect(platform.window.closed).toBe(false);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(platform.window.closed).toBe(false);
+    expect(view?.state.doc.toString()).toBe('local edit');
+    await closeRequest;
+  });
+
+  it('keeps the window open and retains unsaved documents after a partial Save all failure', async () => {
+    const platform = new MemoryPlatform({
+      '/notes/a.md': 'A',
+      '/notes/b.md': 'B',
+    });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+    let editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    let view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'A local' },
+    });
+
+    platform.openFileQueue.push('/notes/b.md');
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /b\.md/ });
+    editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'B local' },
+    });
+
+    const originalWrite = platform.writeTextFile.bind(platform);
+    vi.spyOn(platform, 'writeTextFile').mockImplementation(
+      async (path, content, options) => {
+        if (path === '/notes/b.md') throw new Error('disk full');
+        await originalWrite(path, content, options);
+      },
+    );
+
+    const closeRequest = platform.window.requestClose();
+    await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save all' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Could not save /notes/b.md',
+      ),
+    );
+    expect(platform.window.closed).toBe(false);
+    expect(screen.getByRole('tab', { name: /b\.md/ })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Unsaved changes');
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'A local',
+    });
+    await expect(platform.readTextFile('/notes/b.md')).resolves.toMatchObject({
+      content: 'B',
+    });
+    await closeRequest;
+  });
+
+  it('requires an explicit choice when a recovered dirty document changed on disk', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'external edit' });
+    await platform.writeJson('recovery', {
+      version: 1,
+      savedAt: '2026-01-01T00:00:00.000Z',
+      activeId: 'recovered-doc',
+      documents: [
+        {
+          id: 'recovered-doc',
+          name: 'a.md',
+          path: '/notes/a.md',
+          content: 'local draft',
+          savedContent: 'saved',
+          hasBom: false,
+          lineEnding: 'LF',
+          scrollTop: 0,
+          scrollLeft: 0,
+          externalStatus: 'present',
+        },
+      ],
+    });
+    render(App, { props: { platform } });
+
+    await screen.findByRole('tab', { name: /a\.md/ });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        'Changed on disk',
+      ),
+    );
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view?.state.doc.toString()).toBe('local draft');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
+    await screen.findByRole('dialog', { name: 'File changed on disk' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(view?.state.doc.toString()).toBe('local draft');
+    await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject({
+      content: 'external edit',
+    });
+  });
+
+  it('offers explicit recreation for a recovered document missing on disk', async () => {
+    const platform = new MemoryPlatform();
+    await platform.writeJson('recovery', {
+      version: 1,
+      savedAt: '2026-01-01T00:00:00.000Z',
+      activeId: 'recovered-doc',
+      documents: [
+        {
+          id: 'recovered-doc',
+          name: 'missing.md',
+          path: '/notes/missing.md',
+          content: 'draft',
+          savedContent: 'saved',
+          hasBom: false,
+          lineEnding: 'LF',
+          scrollTop: 0,
+          scrollLeft: 0,
+          externalStatus: 'present',
+        },
+      ],
+    });
+    render(App, { props: { platform } });
+
+    await screen.findByRole('tab', { name: /missing\.md/ });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        'Missing on disk',
+      ),
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
+    await screen.findByRole('dialog', { name: 'File is missing' });
+    expect(
+      screen.queryByRole('button', { name: 'Reload from disk' }),
+    ).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expect(platform.exists('/notes/missing.md')).resolves.toBe(false);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
+    await screen.findByRole('dialog', { name: 'File is missing' });
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Recreate file' }),
+    );
+    await waitFor(async () => {
+      await expect(
+        platform.readTextFile('/notes/missing.md'),
+      ).resolves.toMatchObject({ content: 'draft' });
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Saved'),
+    );
+    expect(screen.getByRole('status').textContent).not.toContain(
+      'Missing on disk',
+    );
+  });
+
+  it('keeps the conflict dialog open when reloading from disk fails', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    expect(view).toBeDefined();
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'local edit' },
+    });
+    await platform.writeTextFile('/notes/a.md', 'external edit');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
+    await screen.findByRole('dialog', { name: 'File changed on disk' });
+    await platform.moveToTrash('/notes/a.md');
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Reload from disk' }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'File not found: /notes/a.md',
+      ),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'File changed on disk' }),
+    ).toBeTruthy();
+    expect(view?.state.doc.toString()).toBe('local edit');
+  });
 });

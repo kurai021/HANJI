@@ -8,7 +8,8 @@ export interface ExternalChangeServiceOptions {
 
 /**
  * Watches the parent directories of open files and refreshes their external
- * status. It never reloads or overwrites editor content.
+ * status. Clean documents are reloaded from disk; dirty documents keep local
+ * content and are flagged for an explicit conflict decision before saving.
  */
 export class ExternalChangeService {
   private readonly watched = new Map<string, () => void>();
@@ -88,15 +89,22 @@ export class ExternalChangeService {
   }
 
   private async refresh(id: string, path: string): Promise<void> {
+    if (!this.documents.getDocument(id)) return;
     try {
       const disk = await this.platform.readTextFile(path);
+      if (!this.documents.getDocument(id)) return;
       const savedContent = this.documents.getSavedContent(id);
-      this.documents.setExternalStatus(
-        id,
-        disk.content === savedContent ? 'present' : 'changed',
-      );
+      if (disk.content === savedContent) {
+        this.documents.setExternalStatus(id, 'present');
+      } else if (!this.documents.isDirty(id)) {
+        this.documents.replaceFromDisk(id, disk);
+      } else {
+        this.documents.setExternalStatus(id, 'changed');
+      }
     } catch {
-      this.documents.setExternalStatus(id, 'missing');
+      if (this.documents.getDocument(id)) {
+        this.documents.setExternalStatus(id, 'missing');
+      }
     }
   }
 }

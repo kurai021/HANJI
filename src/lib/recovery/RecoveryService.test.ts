@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DocumentManager } from '../documents';
 import { MemoryPlatform } from '../platform';
 import { RECOVERY_STORAGE_KEY, RecoveryService } from './RecoveryService';
@@ -79,6 +79,102 @@ describe('RecoveryService', () => {
       dirty: true,
       externalStatus: 'changed',
     });
+  });
+
+  it('reloads a clean recovered document from an externally changed file', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    const source = newManager('source');
+    const document = source.openDocument({
+      path: '/notes/a.md',
+      content: 'saved',
+      hasBom: false,
+      lineEnding: 'LF',
+    });
+
+    const recovery = new RecoveryService(platform);
+    recovery.schedule(source);
+    await recovery.flush();
+
+    await platform.writeTextFile('/notes/a.md', 'external edit');
+
+    const restored = newManager('restored');
+    await new RecoveryService(platform).restore(restored);
+
+    expect(restored.getEditorState(document.id).sliceDoc(0)).toBe(
+      'external edit',
+    );
+    expect(restored.getSavedContent(document.id)).toBe('external edit');
+    expect(restored.getDocument(document.id)).toMatchObject({
+      dirty: false,
+      externalStatus: 'present',
+    });
+  });
+
+  it('invalidates discarded recovery snapshots while retaining other documents', async () => {
+    const platform = new MemoryPlatform();
+    const source = newManager('source');
+    const discarded = source.createUntitled();
+    const kept = source.createUntitled();
+    const edited = source
+      .getEditorState(discarded.id)
+      .update({ changes: { from: 0, insert: 'draft' } }).state;
+    source.updateEditorState(discarded.id, edited);
+
+    const recovery = new RecoveryService(platform);
+    recovery.schedule(source);
+    await recovery.flush();
+
+    await recovery.discardDocuments(source, [discarded.id]);
+
+    const stored = await platform.readJson<{
+      documents: Array<{ id: string }>;
+    }>(RECOVERY_STORAGE_KEY);
+    expect(stored?.documents.map((document) => document.id)).toEqual([kept.id]);
+  });
+
+  it('serializes writes so a delayed flush cannot restore a discarded snapshot', async () => {
+    const platform = new MemoryPlatform();
+    const source = newManager('source');
+    const discarded = source.createUntitled();
+    const kept = source.createUntitled();
+    const edited = source
+      .getEditorState(discarded.id)
+      .update({ changes: { from: 0, insert: 'draft' } }).state;
+    source.updateEditorState(discarded.id, edited);
+
+    const originalWriteJson = platform.writeJson.bind(platform);
+    let releaseFirstWrite: () => void = () => undefined;
+    let markFirstWriteStarted: () => void = () => undefined;
+    const firstWriteStarted = new Promise<void>((resolve) => {
+      markFirstWriteStarted = resolve;
+    });
+    let writes = 0;
+    const writeSpy = vi
+      .spyOn(platform, 'writeJson')
+      .mockImplementation(async (key, value) => {
+        writes += 1;
+        if (writes === 1) {
+          markFirstWriteStarted();
+          await new Promise<void>((resolve) => {
+            releaseFirstWrite = resolve;
+          });
+        }
+        await originalWriteJson(key, value);
+      });
+
+    const recovery = new RecoveryService(platform);
+    recovery.schedule(source);
+    const pendingFlush = recovery.flush();
+    await firstWriteStarted;
+    const pendingDiscard = recovery.discardDocuments(source, [discarded.id]);
+    releaseFirstWrite();
+    await Promise.all([pendingFlush, pendingDiscard]);
+
+    const stored = await platform.readJson<{
+      documents: Array<{ id: string }>;
+    }>(RECOVERY_STORAGE_KEY);
+    expect(stored?.documents.map((document) => document.id)).toEqual([kept.id]);
+    writeSpy.mockRestore();
   });
 
   it('restores missing files as missing without discarding content', async () => {

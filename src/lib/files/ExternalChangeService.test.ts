@@ -25,8 +25,15 @@ async function setup() {
 }
 
 describe('ExternalChangeService', () => {
-  it('marks a file as changed when disk content differs from the saved revision', async () => {
+  it('marks a dirty file as changed when disk content differs from the saved revision', async () => {
     const { platform, documents, document } = await setup();
+    const state = documents.getEditorState(document.id);
+    documents.updateEditorState(
+      document.id,
+      state.update({
+        changes: { from: 0, to: state.doc.length, insert: 'local edit' },
+      }).state,
+    );
 
     await platform.writeTextFile('/notes/a.md', 'external edit');
     platform.emitWatch(['/notes/a.md']);
@@ -36,6 +43,26 @@ describe('ExternalChangeService', () => {
         'changed',
       ),
     );
+    expect(documents.getEditorState(document.id).sliceDoc(0)).toBe(
+      'local edit',
+    );
+  });
+
+  it('reloads a clean document when disk content changes', async () => {
+    const { platform, documents, document } = await setup();
+
+    await platform.writeTextFile('/notes/a.md', 'external edit');
+    platform.emitWatch(['/notes/a.md']);
+
+    await vi.waitFor(() =>
+      expect(documents.getEditorState(document.id).sliceDoc(0)).toBe(
+        'external edit',
+      ),
+    );
+    expect(documents.getDocument(document.id)).toMatchObject({
+      dirty: false,
+      externalStatus: 'present',
+    });
   });
 
   it('returns to present when disk matches the saved revision again', async () => {
@@ -62,6 +89,32 @@ describe('ExternalChangeService', () => {
         'missing',
       ),
     );
+  });
+
+  it('ignores watcher results for a document closed while reading', async () => {
+    const { platform, documents, document } = await setup();
+    let releaseRead: () => void = () => undefined;
+    let markReadStarted: () => void = () => undefined;
+    const readStarted = new Promise<void>((resolve) => {
+      markReadStarted = resolve;
+    });
+    const originalRead = platform.readTextFile.bind(platform);
+    vi.spyOn(platform, 'readTextFile').mockImplementationOnce(async (path) => {
+      markReadStarted();
+      await new Promise<void>((resolve) => {
+        releaseRead = resolve;
+      });
+      return originalRead(path);
+    });
+
+    await platform.writeTextFile('/notes/a.md', 'external edit');
+    platform.emitWatch(['/notes/a.md']);
+    await readStarted;
+    documents.forceClose(document.id);
+    releaseRead();
+
+    await vi.waitFor(() => expect(platform.watcherCount).toBe(0));
+    expect(documents.getSnapshot().documents).toEqual([]);
   });
 
   it('shares one watcher per directory and removes it on stop', async () => {

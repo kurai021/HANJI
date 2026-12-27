@@ -11,7 +11,10 @@ export {
 } from './DocumentManager';
 export {
   DocumentFileService,
+  ExternalChangeConflictError,
   MARKDOWN_FILE_FILTER,
   suggestedFileName,
+  type ConflictResolution,
+  type ExternalConflictKind,
   type SaveResult,
 } from './DocumentFileService';

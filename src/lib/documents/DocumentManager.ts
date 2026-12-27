@@ -227,7 +227,12 @@ export class DocumentManager implements Readable<DocumentManagerSnapshot> {
 
   markSaved(
     id: DocumentId,
-    options: { path?: string; hasBom?: boolean; lineEnding?: LineEnding } = {},
+    options: {
+      path?: string;
+      content?: string;
+      hasBom?: boolean;
+      lineEnding?: LineEnding;
+    } = {},
   ): void {
     const record = this.requireRecord(id);
     if (options.path !== undefined) {
@@ -237,7 +242,7 @@ export class DocumentManager implements Readable<DocumentManagerSnapshot> {
     if (options.hasBom !== undefined) record.hasBom = options.hasBom;
     if (options.lineEnding !== undefined)
       record.lineEnding = options.lineEnding;
-    record.savedContent = editorContent(record.state);
+    record.savedContent = options.content ?? editorContent(record.state);
     record.externalStatus = 'present';
     this.syncStore();
   }

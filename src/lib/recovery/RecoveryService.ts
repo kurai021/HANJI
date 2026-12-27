@@ -41,6 +41,7 @@ export class RecoveryService {
   private readonly onError?: (error: unknown) => void;
   private pendingManager: DocumentManager | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private writeChain: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly platform: Platform,
@@ -70,7 +71,10 @@ export class RecoveryService {
     if (!manager) return;
     this.pendingManager = null;
 
-    await this.platform.writeJson(RECOVERY_STORAGE_KEY, this.capture(manager));
+    const snapshot = this.capture(manager);
+    await this.enqueueWrite(() =>
+      this.platform.writeJson(RECOVERY_STORAGE_KEY, snapshot),
+    );
   }
 
   async restore(manager: DocumentManager): Promise<boolean> {
@@ -112,27 +116,59 @@ export class RecoveryService {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    await this.platform.writeJson(RECOVERY_STORAGE_KEY, null);
+    await this.enqueueWrite(() =>
+      this.platform.writeJson(RECOVERY_STORAGE_KEY, null),
+    );
   }
 
-  private capture(manager: DocumentManager): RecoverySnapshot {
+  async discardDocuments(
+    manager: DocumentManager,
+    documentIds: readonly DocumentId[],
+  ): Promise<void> {
+    this.pendingManager = null;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    const snapshot = this.capture(manager, new Set(documentIds));
+    await this.enqueueWrite(() =>
+      this.platform.writeJson(RECOVERY_STORAGE_KEY, snapshot),
+    );
+  }
+
+  private enqueueWrite(write: () => Promise<void>): Promise<void> {
+    const result = this.writeChain.then(write, write);
+    this.writeChain = result.catch(() => undefined);
+    return result;
+  }
+
+  private capture(
+    manager: DocumentManager,
+    excludedIds: ReadonlySet<DocumentId> = new Set(),
+  ): RecoverySnapshot {
     const snapshot = manager.getSnapshot();
+    const activeId =
+      snapshot.activeId && !excludedIds.has(snapshot.activeId)
+        ? snapshot.activeId
+        : null;
     return {
       version: SNAPSHOT_VERSION,
       savedAt: new Date().toISOString(),
-      activeId: snapshot.activeId,
-      documents: snapshot.documents.map((document) => ({
-        id: document.id,
-        name: document.name,
-        path: document.path,
-        content: editorContent(manager.getEditorState(document.id)),
-        savedContent: manager.getSavedContent(document.id),
-        hasBom: document.hasBom,
-        lineEnding: document.lineEnding,
-        scrollTop: document.scrollTop,
-        scrollLeft: document.scrollLeft,
-        externalStatus: document.externalStatus,
-      })),
+      activeId,
+      documents: snapshot.documents
+        .filter((document) => !excludedIds.has(document.id))
+        .map((document) => ({
+          id: document.id,
+          name: document.name,
+          path: document.path,
+          content: editorContent(manager.getEditorState(document.id)),
+          savedContent: manager.getSavedContent(document.id),
+          hasBom: document.hasBom,
+          lineEnding: document.lineEnding,
+          scrollTop: document.scrollTop,
+          scrollLeft: document.scrollLeft,
+          externalStatus: document.externalStatus,
+        })),
     };
   }
 
@@ -148,13 +184,21 @@ export class RecoveryService {
       const diskMatchesSaved = disk.content === document.savedContent;
       const wasClean = document.content === document.savedContent;
 
+      if (wasClean) {
+        return {
+          ...document,
+          content: disk.content,
+          savedContent: disk.content,
+          hasBom: disk.hasBom,
+          lineEnding: disk.lineEnding,
+          externalStatus: 'present',
+        };
+      }
+
       return {
         ...document,
-        content: wasClean ? disk.content : document.content,
-        savedContent: diskMatchesSaved ? disk.content : document.savedContent,
-        hasBom: wasClean && diskMatchesSaved ? disk.hasBom : document.hasBom,
-        lineEnding:
-          wasClean && diskMatchesSaved ? disk.lineEnding : document.lineEnding,
+        content: document.content,
+        savedContent: document.savedContent,
         externalStatus: diskMatchesSaved ? 'present' : 'changed',
       };
     } catch {

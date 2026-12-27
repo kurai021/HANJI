@@ -38,6 +38,29 @@ describe('MarkdownRenderer', () => {
     expect(html).toContain('href="https://example.com"');
   });
 
+  it('strips stylesheet elements and unsafe inline CSS while keeping KaTeX layout styles', () => {
+    const html = renderMarkdown(
+      [
+        '<style>body { display: none; }</style>',
+        '<svg><style>body { display: none; }</style></svg>',
+        '<math><mtext><style>body { display: none; }</style></mtext></math>',
+        '<div style="position: fixed; inset: 0; z-index: 9999">overlay</div>',
+        '<span style="position:relative;top:1em;color:red">moved</span>',
+        '$x^2$',
+      ].join('\n\n'),
+    );
+
+    expect(html).not.toContain('<style');
+    expect(html).not.toContain('display: none');
+    expect(html).not.toContain('position: fixed');
+    expect(html).not.toContain('z-index');
+    expect(html).not.toContain('inset');
+    expect(html).toContain('position:relative');
+    expect(html).toContain('color:red');
+    expect(html).toContain('class="katex"');
+    expect(html).toMatch(/class="katex-strut" style="height:/);
+  });
+
   it('does not replace emoji or checkbox tokens inside code', () => {
     const html = renderMarkdown(
       '```text\n:grinning: [x]\n```\n\n`:grinning:` [x]',

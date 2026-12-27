@@ -39,7 +39,10 @@ export interface WindowController {
   toggleMaximize(): Promise<void>;
   isMaximized(): Promise<boolean>;
   close(): Promise<void>;
-  onCloseRequested(handler: () => void | Promise<void>): Promise<() => void>;
+  exit(): Promise<void>;
+  onCloseRequested(
+    handler: () => boolean | void | Promise<boolean | void>,
+  ): Promise<() => void>;
 }
 
 /**

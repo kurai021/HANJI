@@ -2,6 +2,8 @@
   import { onMount, tick } from 'svelte';
   import CommandPalette from './lib/components/CommandPalette.svelte';
   import CloseDocumentDialog from './lib/components/CloseDocumentDialog.svelte';
+  import CloseWindowDialog from './lib/components/CloseWindowDialog.svelte';
+  import ExternalConflictDialog from './lib/components/ExternalConflictDialog.svelte';
   import DocumentEditor from './lib/components/DocumentEditor.svelte';
   import TabBar from './lib/components/TabBar.svelte';
   import ThemeSelector from './lib/components/ThemeSelector.svelte';
@@ -20,6 +22,8 @@
   import {
     DocumentFileService,
     DocumentManager,
+    ExternalChangeConflictError,
+    type ExternalConflictKind,
     type DocumentId,
     type DocumentManagerSnapshot,
   } from './lib/documents';
@@ -117,6 +121,16 @@
   let activeFolder = $state<string | null>(null);
   let fileError = $state('');
   let closeRequest = $state<{ id: DocumentId; name: string } | null>(null);
+  let closeError = $state('');
+  let closeWindowOpen = $state(false);
+  let closeWindowError = $state('');
+  let conflictError = $state('');
+  let conflictRequest = $state<{
+    id: DocumentId;
+    name: string;
+    kind: ExternalConflictKind;
+    action: 'save' | 'save-all' | 'close-tab' | 'close-window';
+  } | null>(null);
 
   const recovery = $derived(
     new RecoveryService(platform, {
@@ -135,6 +149,9 @@
 
   const activeDocument = $derived(
     snapshot.documents.find((document) => document.id === snapshot.activeId),
+  );
+  const dirtyDocumentCount = $derived(
+    snapshot.documents.filter((document) => document.dirty).length,
   );
   const writingStats = $derived.by(() => {
     if (!activeDocument) return null;
@@ -236,7 +253,14 @@
   function getCommandContext(): CommandContext {
     if (quickOpenOpen) return 'quickOpen';
     if (paletteOpen) return 'palette';
-    if (helpOpen || aboutOpen || preferencesOpen || closeRequest)
+    if (
+      helpOpen ||
+      aboutOpen ||
+      preferencesOpen ||
+      closeRequest ||
+      closeWindowOpen ||
+      conflictRequest
+    )
       return 'dialog';
 
     const activeElement = document.activeElement;
@@ -578,6 +602,7 @@
 
     if (manager.isDirty(id)) {
       fileError = '';
+      closeError = '';
       closeRequest = { id, name: document.name };
       return;
     }
@@ -585,28 +610,242 @@
     manager.close(id);
   }
 
-  function discardAndClose(): void {
+  async function discardAndClose(): Promise<void> {
     if (!closeRequest) return;
-    manager.forceClose(closeRequest.id);
-    closeRequest = null;
+    const request = closeRequest;
+
+    try {
+      await recovery.discardDocuments(manager, [request.id]);
+      manager.forceClose(request.id);
+      closeRequest = null;
+      closeError = '';
+    } catch (error) {
+      closeError = errorMessage(error);
+    }
   }
 
   async function saveAndClose(): Promise<void> {
     if (!closeRequest) return;
     const request = closeRequest;
+    closeError = '';
 
     try {
       const result = await fileService.save(request.id);
-      if (result === 'saved') {
-        manager.forceClose(request.id);
-        closeRequest = null;
-        fileError = '';
-      } else {
-        closeRequest = null;
+      if (result === 'cancelled') {
+        closeError = 'Save was cancelled. The document remains open.';
+        return;
       }
+      if (manager.isDirty(request.id)) {
+        closeError =
+          'The document changed while saving. Save again or discard before closing.';
+        return;
+      }
+      manager.forceClose(request.id);
+      closeRequest = null;
+      fileError = '';
+    } catch (error) {
+      if (error instanceof ExternalChangeConflictError) {
+        openConflict(error, 'close-tab');
+        return;
+      }
+      closeError = errorMessage(error);
+    }
+  }
+
+  function openConflict(
+    error: ExternalChangeConflictError,
+    action: 'save' | 'save-all' | 'close-tab' | 'close-window',
+  ): void {
+    const document = manager.getDocument(error.documentId);
+    conflictRequest = {
+      id: error.documentId,
+      name: document?.name ?? 'Document',
+      kind: error.kind,
+      action,
+    };
+    conflictError = '';
+  }
+
+  async function saveDocument(id: DocumentId): Promise<void> {
+    try {
+      await fileService.save(id);
+    } catch (error) {
+      if (error instanceof ExternalChangeConflictError) {
+        openConflict(error, 'save');
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async function saveAllDocuments(): Promise<void> {
+    try {
+      await fileService.saveAll();
+    } catch (error) {
+      if (error instanceof ExternalChangeConflictError) {
+        openConflict(error, 'save-all');
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async function finishConflictAction(
+    request: NonNullable<typeof conflictRequest>,
+  ): Promise<void> {
+    if (request.action === 'save') return;
+    if (request.action === 'save-all') {
+      await saveAllDocuments();
+      return;
+    }
+    if (request.action === 'close-tab') {
+      if (manager.isDirty(request.id)) {
+        closeError =
+          'The document changed while saving. Save again or discard before closing.';
+        return;
+      }
+      if (manager.getDocument(request.id)) manager.forceClose(request.id);
+      closeRequest = null;
+      closeError = '';
+      return;
+    }
+    await saveAllAndCloseWindow();
+  }
+
+  async function reloadConflict(): Promise<void> {
+    if (!conflictRequest) return;
+    const request = conflictRequest;
+    conflictError = '';
+
+    try {
+      await fileService.reload(request.id);
+    } catch (error) {
+      conflictError = errorMessage(error);
+      return;
+    }
+
+    conflictRequest = null;
+    try {
+      await finishConflictAction(request);
     } catch (error) {
       fileError = errorMessage(error);
     }
+  }
+
+  async function overwriteConflict(): Promise<void> {
+    if (!conflictRequest) return;
+    const request = conflictRequest;
+    conflictError = '';
+
+    try {
+      await fileService.save(request.id, {
+        resolveConflict: request.kind === 'missing' ? 'recreate' : 'overwrite',
+      });
+    } catch (error) {
+      if (error instanceof ExternalChangeConflictError) {
+        conflictRequest = { ...request, kind: error.kind };
+        conflictError = error.message;
+        return;
+      }
+      conflictError = errorMessage(error);
+      return;
+    }
+
+    conflictRequest = null;
+    try {
+      await finishConflictAction(request);
+    } catch (error) {
+      fileError = errorMessage(error);
+    }
+  }
+
+  async function saveConflictAs(): Promise<void> {
+    if (!conflictRequest) return;
+    const request = conflictRequest;
+    conflictError = '';
+
+    let result;
+    try {
+      result = await fileService.saveAs(request.id);
+    } catch (error) {
+      conflictError = errorMessage(error);
+      return;
+    }
+
+    if (result === 'cancelled') {
+      conflictError = 'Save As was cancelled. The document remains open.';
+      return;
+    }
+
+    conflictRequest = null;
+    try {
+      await finishConflictAction(request);
+    } catch (error) {
+      fileError = errorMessage(error);
+    }
+  }
+
+  function cancelConflict(): void {
+    conflictRequest = null;
+    conflictError = '';
+  }
+
+  async function saveAllAndCloseWindow(): Promise<void> {
+    closeWindowError = '';
+
+    try {
+      await fileService.saveAll();
+    } catch (error) {
+      if (error instanceof ExternalChangeConflictError) {
+        openConflict(error, 'close-window');
+        return;
+      }
+      closeWindowError = errorMessage(error);
+      return;
+    }
+
+    const remaining = manager
+      .getSnapshot()
+      .documents.filter((document) => document.dirty);
+    if (remaining.length > 0) {
+      closeWindowError =
+        remaining.length === 1
+          ? `"${remaining[0].name}" was not saved. Save all documents before closing.`
+          : `${remaining.length} documents were not saved. Save all documents before closing.`;
+      return;
+    }
+
+    try {
+      await Promise.all([recovery.flush(), preferencesService.flush()]);
+      await platform.window.exit();
+      closeWindowOpen = false;
+      closeWindowError = '';
+    } catch (error) {
+      closeWindowError = errorMessage(error);
+    }
+  }
+
+  async function discardAndCloseWindow(): Promise<void> {
+    const dirtyIds = manager
+      .getSnapshot()
+      .documents.filter((document) => document.dirty)
+      .map((document) => document.id);
+
+    try {
+      await recovery.discardDocuments(manager, dirtyIds);
+      await preferencesService.flush();
+      await platform.window.exit();
+      closeWindowOpen = false;
+      closeWindowError = '';
+    } catch (error) {
+      recovery.schedule(manager);
+      closeWindowError = errorMessage(error);
+    }
+  }
+
+  function cancelCloseWindow(): void {
+    closeWindowOpen = false;
+    closeWindowError = '';
   }
 
   registry.register({
@@ -777,7 +1016,7 @@
     handler: (args) =>
       reportErrors(async () => {
         const id = commandDocumentId(args);
-        if (id) await fileService.save(id);
+        if (id) await saveDocument(id);
       }),
   });
   registry.register({
@@ -794,7 +1033,7 @@
     id: 'file.saveAll',
     title: 'Save All',
     category: 'File',
-    handler: () => reportErrors(() => fileService.saveAll()),
+    handler: () => reportErrors(() => saveAllDocuments()),
   });
   registry.register({
     id: 'export.html',
@@ -950,7 +1189,9 @@
       !paletteOpen &&
       !quickOpenOpen &&
       !helpOpen &&
-      !closeRequest
+      !closeRequest &&
+      !closeWindowOpen &&
+      !conflictRequest
     ) {
       return [
         ...overridden,
@@ -1174,7 +1415,22 @@
     window.addEventListener('beforeunload', flushPreferences);
     void platform.window
       .onCloseRequested(async () => {
-        await Promise.all([recovery.flush(), preferencesService.flush()]);
+        let flushError = '';
+        try {
+          await Promise.all([recovery.flush(), preferencesService.flush()]);
+        } catch (error) {
+          flushError = errorMessage(error);
+          fileError = flushError;
+        }
+        const dirtyCount = manager
+          .getSnapshot()
+          .documents.filter((document) => document.dirty).length;
+        if (dirtyCount > 0) {
+          closeWindowError = flushError;
+          closeWindowOpen = true;
+          return false;
+        }
+        return true;
       })
       .then((unlisten) => {
         if (cancelled) unlisten();
@@ -1724,6 +1980,11 @@
   {#if !zenMode}
     <footer class="statusbar" role="status">
       <span>{activeDocument?.dirty ? 'Unsaved changes' : 'Saved'}</span>
+      {#if activeDocument?.externalStatus === 'changed'}
+        <span class="statusbar-external">Changed on disk</span>
+      {:else if activeDocument?.externalStatus === 'missing'}
+        <span class="statusbar-external">Missing on disk</span>
+      {/if}
       <span
         class="mode-indicator"
         aria-label={`Writing mode: ${writingModeLabel(writingMode)}`}
@@ -1868,11 +2129,32 @@
   <AboutDialog onclose={() => (aboutOpen = false)} />
 {/if}
 
-{#if closeRequest}
+{#if conflictRequest}
+  <ExternalConflictDialog
+    documentName={conflictRequest.name}
+    kind={conflictRequest.kind}
+    errorMessage={conflictError}
+    oncancel={cancelConflict}
+    onreload={reloadConflict}
+    onoverwrite={overwriteConflict}
+    onsaveas={saveConflictAs}
+  />
+{:else if closeWindowOpen}
+  <CloseWindowDialog
+    dirtyCount={dirtyDocumentCount}
+    errorMessage={closeWindowError}
+    oncancel={cancelCloseWindow}
+    ondiscard={discardAndCloseWindow}
+    onsaveall={saveAllAndCloseWindow}
+  />
+{:else if closeRequest}
   <CloseDocumentDialog
     documentName={closeRequest.name}
-    errorMessage={fileError}
-    oncancel={() => (closeRequest = null)}
+    errorMessage={closeError}
+    oncancel={() => {
+      closeRequest = null;
+      closeError = '';
+    }}
     ondiscard={discardAndClose}
     onsave={saveAndClose}
   />
@@ -2668,6 +2950,11 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-control);
     cursor: pointer;
+  }
+
+  .statusbar-external {
+    color: var(--error);
+    font-weight: 600;
   }
 
   .statusbar {

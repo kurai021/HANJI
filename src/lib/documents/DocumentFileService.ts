@@ -12,6 +12,23 @@ export const MARKDOWN_FILE_FILTER: FileDialogFilter = {
 };
 
 export type SaveResult = 'saved' | 'cancelled';
+export type ExternalConflictKind = 'changed' | 'missing';
+export type ConflictResolution = 'overwrite' | 'recreate';
+
+export class ExternalChangeConflictError extends Error {
+  constructor(
+    readonly documentId: DocumentId,
+    readonly kind: ExternalConflictKind,
+    readonly path: string,
+  ) {
+    super(
+      kind === 'missing'
+        ? `File is missing or inaccessible: ${path}`
+        : `File changed on disk: ${path}`,
+    );
+    this.name = 'ExternalChangeConflictError';
+  }
+}
 
 export class DocumentFileService {
   constructor(
@@ -51,13 +68,27 @@ export class DocumentFileService {
     return this.platform.openFolderDialog();
   }
 
-  async save(id: DocumentId): Promise<SaveResult> {
+  async save(
+    id: DocumentId,
+    options: { resolveConflict?: ConflictResolution } = {},
+  ): Promise<SaveResult> {
     const document = this.manager.getDocument(id);
     if (!document) throw new Error(`Unknown document: ${id}`);
     if (!document.path) return this.saveAs(id);
 
-    await this.writeDocument(id, document.path);
+    await this.writeDocument(id, document.path, {
+      checkExternal: true,
+      resolveConflict: options.resolveConflict,
+    });
     return 'saved';
+  }
+
+  async reload(id: DocumentId): Promise<void> {
+    const document = this.manager.getDocument(id);
+    if (!document) throw new Error(`Unknown document: ${id}`);
+    if (!document.path) return;
+    const file = await this.platform.readTextFile(document.path);
+    this.manager.replaceFromDisk(id, file);
   }
 
   async saveAs(id: DocumentId): Promise<SaveResult> {
@@ -75,7 +106,7 @@ export class DocumentFileService {
       throw new Error(`File is already open in another tab: ${selectedPath}`);
     }
 
-    await this.writeDocument(id, selectedPath);
+    await this.writeDocument(id, selectedPath, { checkExternal: false });
     return 'saved';
   }
 
@@ -89,20 +120,48 @@ export class DocumentFileService {
     return saved;
   }
 
-  private async writeDocument(id: DocumentId, path: string): Promise<void> {
+  private async writeDocument(
+    id: DocumentId,
+    path: string,
+    options: {
+      checkExternal: boolean;
+      resolveConflict?: ConflictResolution;
+    },
+  ): Promise<void> {
     const document = this.manager.getDocument(id);
     if (!document) throw new Error(`Unknown document: ${id}`);
 
+    if (options.checkExternal) {
+      let disk: Awaited<ReturnType<Platform['readTextFile']>> | null = null;
+      try {
+        disk = await this.platform.readTextFile(path);
+      } catch {
+        if (options.resolveConflict !== 'recreate') {
+          throw new ExternalChangeConflictError(id, 'missing', path);
+        }
+      }
+
+      if (disk) {
+        const savedContent = this.manager.getSavedContent(id);
+        if (disk.content !== savedContent) {
+          if (!this.manager.isDirty(id)) {
+            this.manager.replaceFromDisk(id, disk);
+            return;
+          }
+          if (options.resolveConflict !== 'overwrite') {
+            throw new ExternalChangeConflictError(id, 'changed', path);
+          }
+        }
+      }
+    }
+
     try {
-      await this.platform.writeTextFile(
-        path,
-        editorContent(this.manager.getEditorState(id)),
-        {
-          hasBom: document.hasBom,
-          lineEnding: document.lineEnding,
-        },
-      );
-      this.manager.markSaved(id, { path });
+      const content = editorContent(this.manager.getEditorState(id));
+      await this.platform.writeTextFile(path, content, {
+        hasBom: document.hasBom,
+        lineEnding: document.lineEnding,
+      });
+      this.manager.markSaved(id, { path, content });
     } catch (error) {
       throw new Error(`Could not save ${path}: ${errorMessage(error)}`, {
         cause: error,
