@@ -11,7 +11,7 @@ The Markdown source is the single source of truth. The editor is not a WYSIWYG w
 ## Before making changes
 
 1. Inspect the relevant implementation, its tests, and its callers before editing.
-2. Read the applicable architecture decisions and quality contracts in `docs/decisions/` and `docs/quality/`. Treat accepted ADRs and explicit contracts as design constraints.
+2. Read the applicable architecture decisions and quality contracts in `docs/decisions/` and `docs/quality/`. For UI, styling, typography, or interaction work, also consult the relevant reference in `docs/design/`. Treat ADRs and explicit contracts as constraints; design docs describe the current system and must be checked against source.
 3. Check the current working tree and preserve unrelated user changes. Never reset, overwrite, or discard work you did not create.
 4. Identify the smallest change that solves the requested problem. Do not broaden scope into opportunistic refactoring.
 5. If requirements conflict with existing contracts, behavior is ambiguous, or a change risks data loss, explain the conflict and ask before proceeding.
@@ -76,7 +76,7 @@ Do not claim a check passed unless you ran it and observed a successful result. 
 
 ## Documentation and completion report
 
-- Update the relevant ADR, quality contract, or documentation when an approved change alters an architectural decision, externally observable behavior, or a documented workflow.
+- Update the relevant ADR, quality contract, or `docs/design/` reference when an approved change alters an architectural decision, externally observable behavior, or the documented visual/interaction system. Do not update design docs for incidental implementation details.
 - Do not treat stale status notes or historical implementation plans as proof of current behavior. Verify against the current code and configuration.
 - Before finishing, review the diff for unintended changes and summarize:
   1. What changed and why.
