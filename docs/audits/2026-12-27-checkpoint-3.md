@@ -82,6 +82,7 @@ New AppImage SHA-256: `2cc253f16b1bbf7ebb845e2a932998c4e937460386fa660b8e4c5efcf
 
 - Phase 5 final packaging validation remains pending: `.deb` installation, actual drag-and-drop, printing, external-browser opening, notifications, visual Mermaid/KaTeX review, deterministic overlapping watcher reads, and the irreducible last-read/write TOCTOU window.
 - The release workflow change was validated locally and by the successful build, but no tag was pushed and no GitHub release was published.
+- ADR 0005 now records the current CI images and `stable` Rust toolchain. Pinning exact CI image digests and a Rust toolchain version remains a release-hardening follow-up, not part of this documentation correction.
 - The AppImage was rebuilt after the version/metadata changes; full visual/manual acceptance remains a Phase 5 activity.
 
 ## Review gate
