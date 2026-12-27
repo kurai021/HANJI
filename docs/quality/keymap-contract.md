@@ -116,7 +116,7 @@ Before official Vim support is announced, verify at least:
 - Delete/change/yank/paste operators with motions.
 - Undo/redo and repeat behavior supported by the selected engine.
 - Search within the editor.
-- `:w` and `:q` mapped to MDWriter commands.
+- `:w` and `:q` mapped to HANJI commands.
 - No conflict with tab/window commands in normal and insert modes.
 - Clipboard and IME behavior.
 - Switching tabs preserves each document's editor state.
