@@ -4,6 +4,7 @@
   interface Props {
     ratio: number;
     showPreview?: boolean;
+    syncScroll?: boolean;
     onRatioChange: (ratio: number) => void;
     editor: Snippet;
     preview: Snippet;
@@ -12,12 +13,15 @@
   let {
     ratio,
     showPreview = true,
+    syncScroll = true,
     onRatioChange,
     editor,
     preview,
   }: Props = $props();
   let container: HTMLDivElement;
   let dragging = false;
+  let syncedTarget: HTMLElement | null = null;
+  let syncedTop = 0;
 
   function clamp(ratio: number): number {
     return Math.min(0.8, Math.max(0.2, ratio));
@@ -44,6 +48,36 @@
     }
   }
 
+  function onScrollCapture(event: Event): void {
+    if (!syncScroll || !showPreview || dragging) return;
+    const source = event.target;
+    if (!(source instanceof HTMLElement)) return;
+
+    const fromEditor = source.classList.contains('cm-scroller');
+    const fromPreview = source.classList.contains('preview');
+    if (!fromEditor && !fromPreview) return;
+
+    if (source === syncedTarget && Math.abs(source.scrollTop - syncedTop) < 1) {
+      syncedTarget = null;
+      return;
+    }
+
+    const panes = container?.querySelectorAll<HTMLElement>('.split-pane');
+    const target = panes?.[fromEditor ? 1 : 0]?.querySelector<HTMLElement>(
+      fromEditor ? '.preview' : '.cm-scroller',
+    );
+    if (!target) return;
+
+    const sourceRange = source.scrollHeight - source.clientHeight;
+    const targetRange = target.scrollHeight - target.clientHeight;
+    if (sourceRange <= 0 || targetRange <= 0) return;
+
+    const nextTop = (source.scrollTop / sourceRange) * targetRange;
+    syncedTarget = target;
+    syncedTop = nextTop;
+    target.scrollTop = nextTop;
+  }
+
   function onKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
@@ -61,6 +95,7 @@
 <div
   class="split-view"
   bind:this={container}
+  onscrollcapture={onScrollCapture}
   style:grid-template-columns={showPreview
     ? `minmax(0, ${ratio}fr) 6px minmax(0, ${1 - ratio}fr)`
     : 'minmax(0, 1fr)'}

@@ -14,7 +14,11 @@ export {
   normalizeKeyName,
   parseKeybinding,
   resolveKeybinding,
+  resolveKeymapOverrides,
   type KeyBinding,
   type KeymapOverride,
+  type KeymapOverrideIssue,
+  type KeymapOverrideIssueReason,
+  type KeymapResolution,
   type TargetOS,
 } from './keymap';

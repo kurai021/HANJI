@@ -3,6 +3,7 @@ import type { DirectoryEntry, Platform } from '../platform';
 import { suggestedFileName } from '../documents/DocumentFileService';
 import {
   isHiddenSystemEntry,
+  isPathInside,
   joinPath,
   parentPath,
   validateEntryName,
@@ -120,22 +121,35 @@ export class FileTreeService implements Readable<FileTreeState> {
   async collectFiles(limit = 5000): Promise<DirectoryEntry[]> {
     if (!this.state.root) return [];
     const files: DirectoryEntry[] = [];
-    await this.walk(this.state.root, files, limit);
+    await this.walk(
+      this.state.root,
+      this.state.root,
+      files,
+      limit,
+      new Set(),
+      0,
+    );
     return files;
   }
 
   private async walk(
+    root: string,
     directory: string,
     files: DirectoryEntry[],
     limit: number,
+    visited: Set<string>,
+    depth: number,
   ): Promise<void> {
-    if (files.length >= limit) return;
+    if (files.length >= limit || visited.has(directory) || depth > 64) return;
+    if (!isPathInside(root, directory)) return;
+    visited.add(directory);
 
     const entries = await this.readEntries(directory);
     for (const entry of entries) {
       if (files.length >= limit) return;
+      if (!isPathInside(root, entry.path)) continue;
       if (entry.kind === 'directory') {
-        await this.walk(entry.path, files, limit);
+        await this.walk(root, entry.path, files, limit, visited, depth + 1);
       } else if (entry.kind === 'file') {
         files.push(entry);
       }

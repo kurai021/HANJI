@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditorView } from '@codemirror/view';
 import App from './App.svelte';
 import { MemoryPlatform } from './lib/platform';
+import { RecoveryService } from './lib/recovery';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -1125,5 +1126,186 @@ describe('HANJI application shell', () => {
       screen.getByRole('dialog', { name: 'File changed on disk' }),
     ).toBeTruthy();
     expect(view?.state.doc.toString()).toBe('local edit');
+  });
+  it('saves all with Mod+Alt+Shift+S without taking over editor strikethrough', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    if (!view) throw new Error('Editor view not found');
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'saved all' },
+    });
+    view.contentDOM.focus();
+
+    await fireEvent.keyDown(view.contentDOM, {
+      key: 'S',
+      ctrlKey: true,
+      altKey: true,
+      shiftKey: true,
+    });
+    await waitFor(async () => {
+      await expect(platform.readTextFile('/notes/a.md')).resolves.toMatchObject(
+        { content: 'saved all' },
+      );
+    });
+    expect(screen.getByRole('status').textContent).toContain('Saved');
+
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'strike' },
+      selection: { anchor: 0, head: 6 },
+    });
+    view.contentDOM.focus();
+    await fireEvent.keyDown(view.contentDOM, {
+      key: 's',
+      ctrlKey: true,
+      altKey: true,
+    });
+    await waitFor(() => expect(view.state.doc.toString()).toBe('~~strike~~'));
+  });
+
+  it('reports invalid keymap overrides without blocking startup', async () => {
+    const platform = new MemoryPlatform();
+    await platform.writeJson('preferences', {
+      keymapOverrides: [{ command: 'missing.command', key: 'Mod+M' }],
+    });
+    render(App, { props: { platform } });
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Unknown command: missing.command',
+      ),
+    );
+    expect(screen.getByRole('tab', { name: /Untitled-1/ })).toBeTruthy();
+  });
+
+  it('opens platform file events through the shared application service', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': '# A' });
+    render(App, { props: { platform } });
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Untitled-1/ })).toBeTruthy(),
+    );
+
+    platform.emitOpenFiles(['/notes/a.md']);
+
+    await screen.findByRole('tab', { name: /a\.md/ });
+    await waitFor(async () => {
+      const recents =
+        await platform.readJson<Array<{ path: string }>>('recents');
+      expect(recents?.map((entry) => entry.path)).toContain('/notes/a.md');
+    });
+  });
+
+  it('opens initial files after recovery without duplicating the same path', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'disk' });
+    await platform.writeJson('recovery', {
+      version: 1,
+      savedAt: '2026-01-01T00:00:00.000Z',
+      activeId: 'recovered-doc',
+      documents: [
+        {
+          id: 'recovered-doc',
+          name: 'a.md',
+          path: '/notes/a.md',
+          content: 'recovered draft',
+          savedContent: 'disk',
+          hasBom: false,
+          lineEnding: 'LF',
+          scrollTop: 0,
+          scrollLeft: 0,
+          externalStatus: 'present',
+        },
+      ],
+    });
+    platform.initialFileQueue.push('/notes/a.md');
+
+    render(App, { props: { platform } });
+
+    await screen.findByRole('tab', { name: /a\.md/ });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        'Unsaved changes',
+      ),
+    );
+    const fileTabs = screen
+      .getAllByRole('tab')
+      .filter((tab) => tab.textContent?.includes('a.md'));
+    expect(fileTabs).toHaveLength(1);
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    expect(EditorView.findFromDOM(editor)?.state.doc.toString()).toBe(
+      'recovered draft',
+    );
+  });
+
+  it('surfaces initial file opening errors in the application shell', async () => {
+    const platform = new MemoryPlatform();
+    platform.initialFileQueue.push('/notes/missing.md');
+
+    render(App, { props: { platform } });
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Could not open /notes/missing.md',
+      ),
+    );
+  });
+
+  it('flushes recovery immediately after saving', async () => {
+    const flush = vi.spyOn(RecoveryService.prototype, 'flush');
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    platform.openFileQueue.push('/notes/a.md');
+    render(App, { props: { platform } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    await screen.findByRole('tab', { name: /a\.md/ });
+    const editor = screen.getByRole('textbox', { name: 'Markdown editor' });
+    const view = EditorView.findFromDOM(editor);
+    view?.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'save flush' },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
+
+    await waitFor(() => expect(flush).toHaveBeenCalled());
+    const stored = await platform.readJson<{
+      documents: Array<{
+        path: string;
+        content: string;
+        savedContent: string;
+      }>;
+    }>('recovery');
+    expect(
+      stored?.documents.find((document) => document.path === '/notes/a.md'),
+    ).toMatchObject({ content: 'save flush', savedContent: 'save flush' });
+  });
+
+  it('toggles preview scroll synchronization from the command palette', async () => {
+    const platform = new MemoryPlatform();
+    render(App, { props: { platform } });
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Untitled-1/ })).toBeTruthy(),
+    );
+
+    await fireEvent.keyDown(window, {
+      key: 'P',
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    await screen.findByRole('dialog', { name: 'Command palette' });
+    const input = screen.getByRole('combobox', { name: 'Search commands' });
+    await fireEvent.input(input, {
+      target: { value: 'scroll sync' },
+    });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(async () => {
+      const stored = await platform.readJson<{ scrollSyncEnabled?: boolean }>(
+        'preferences',
+      );
+      expect(stored?.scrollSyncEnabled).toBe(false);
+    });
   });
 });

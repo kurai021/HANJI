@@ -2,6 +2,7 @@ import type { Platform } from '../platform';
 import {
   DocumentManager,
   type DocumentId,
+  type DocumentSelection,
   type ExternalFileStatus,
   type RestoreDocumentInput,
 } from '../documents';
@@ -22,6 +23,7 @@ interface RecoveryDocument {
   scrollTop: number;
   scrollLeft: number;
   externalStatus: ExternalFileStatus;
+  selection?: DocumentSelection;
 }
 
 interface RecoverySnapshot {
@@ -171,18 +173,28 @@ export class RecoveryService {
       activeId,
       documents: snapshot.documents
         .filter((document) => !excludedIds.has(document.id))
-        .map((document) => ({
-          id: document.id,
-          name: document.name,
-          path: document.path,
-          content: editorContent(manager.getEditorState(document.id)),
-          savedContent: manager.getSavedContent(document.id),
-          hasBom: document.hasBom,
-          lineEnding: document.lineEnding,
-          scrollTop: document.scrollTop,
-          scrollLeft: document.scrollLeft,
-          externalStatus: document.externalStatus,
-        })),
+        .map((document) => {
+          const state = manager.getEditorState(document.id);
+          return {
+            id: document.id,
+            name: document.name,
+            path: document.path,
+            content: editorContent(state),
+            savedContent: manager.getSavedContent(document.id),
+            hasBom: document.hasBom,
+            lineEnding: document.lineEnding,
+            scrollTop: document.scrollTop,
+            scrollLeft: document.scrollLeft,
+            externalStatus: document.externalStatus,
+            selection: {
+              ranges: state.selection.ranges.map((range) => ({
+                anchor: range.anchor,
+                head: range.head,
+              })),
+              main: state.selection.mainIndex,
+            },
+          };
+        }),
     };
   }
 
@@ -230,7 +242,10 @@ function parseSnapshot(value: unknown): RecoverySnapshot | null {
   const documents: RecoveryDocument[] = [];
   for (const entry of candidate.documents) {
     if (!isRecoveryDocument(entry)) return null;
-    documents.push(entry);
+    documents.push({
+      ...entry,
+      selection: parseSelection(entry.selection, entry.content.length),
+    });
   }
 
   return {
@@ -240,6 +255,48 @@ function parseSnapshot(value: unknown): RecoverySnapshot | null {
       typeof candidate.activeId === 'string' ? candidate.activeId : null,
     documents,
   };
+}
+
+function parseSelection(
+  value: unknown,
+  contentLength: number,
+): DocumentSelection | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const candidate = value as Partial<DocumentSelection>;
+  if (!Array.isArray(candidate.ranges) || candidate.ranges.length === 0) {
+    return undefined;
+  }
+
+  const ranges = [];
+  for (const range of candidate.ranges) {
+    if (typeof range !== 'object' || range === null) return undefined;
+    const { anchor, head } = range as Partial<
+      DocumentSelection['ranges'][number]
+    >;
+    if (
+      typeof anchor !== 'number' ||
+      !Number.isInteger(anchor) ||
+      anchor < 0 ||
+      typeof head !== 'number' ||
+      !Number.isInteger(head) ||
+      head < 0
+    ) {
+      return undefined;
+    }
+    ranges.push({
+      anchor: Math.min(anchor, contentLength),
+      head: Math.min(head, contentLength),
+    });
+  }
+
+  const main =
+    typeof candidate.main === 'number' &&
+    Number.isInteger(candidate.main) &&
+    candidate.main >= 0 &&
+    candidate.main < ranges.length
+      ? candidate.main
+      : 0;
+  return { ranges, main };
 }
 
 function isRecoveryDocument(value: unknown): value is RecoveryDocument {

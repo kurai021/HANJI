@@ -69,6 +69,18 @@ describe('PreferencesService', () => {
     });
   });
 
+  it('uses the canonical 14px editor font fallback', () => {
+    expect(parsePreferences({}).fontSize).toBe(14);
+    expect(parsePreferences({ fontSize: Number.NaN }).fontSize).toBe(14);
+  });
+
+  it('enables scroll synchronization by default and accepts an override', () => {
+    expect(parsePreferences({}).scrollSyncEnabled).toBe(true);
+    expect(
+      parsePreferences({ scrollSyncEnabled: false }).scrollSyncEnabled,
+    ).toBe(false);
+  });
+
   it('keeps experimental spellchecking disabled unless explicitly enabled', () => {
     expect(DEFAULT_PREFERENCES.spellcheckEnabled).toBe(false);
     expect(parsePreferences({}).spellcheckEnabled).toBe(false);

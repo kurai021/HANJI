@@ -29,7 +29,7 @@ CodeMirror keymap processed the same event.
 | `folder.open` | `Mod+Shift+O` | Native folder picker |
 | `file.save` | `Mod+S` | Save current document |
 | `file.saveAs` | `Mod+Shift+S` | Choose destination |
-| `file.saveAll` | `Mod+Alt+S` | Saves all dirty documents |
+| `file.saveAll` | `Mod+Alt+Shift+S` | Saves all dirty documents; avoids the editor strikethrough binding |
 | `tab.close` | `Mod+W` | Confirms if dirty |
 | `tab.next` | `Ctrl+Tab`, `Ctrl+PageDown` | Both bindings |
 | `tab.previous` | `Ctrl+Shift+Tab`, `Ctrl+PageUp` | Both bindings |
@@ -102,9 +102,11 @@ A custom binding contains only:
 - Optional command arguments.
 - Optional platform.
 
-Invalid command names, malformed keys, and conflicting bindings are reported
-without preventing the application from starting. A graphical keybinding
-editor is deferred.
+Invalid command names, malformed keys, invalid contexts, and conflicting
+bindings are reported without preventing the application from starting.
+Malformed or unknown overrides are ignored. A conflicting override is also
+rejected rather than stealing the existing command's shortcut; the existing
+binding remains active. A graphical keybinding editor is deferred.
 
 ## Vim acceptance cases (deferred profile)
 

@@ -5,6 +5,7 @@ import {
   eventMatchesKeybinding,
   parseKeybinding,
   resolveKeybinding,
+  resolveKeymapOverrides,
   type KeyBinding,
 } from './keymap';
 
@@ -34,6 +35,87 @@ describe('keybinding overrides', () => {
     ]);
 
     expect(result).toEqual(bindings);
+  });
+
+  it('reports invalid overrides without applying them', () => {
+    const result = resolveKeymapOverrides(
+      bindings,
+      [
+        { command: 'missing', key: 'Mod+M' },
+        { command: 'palette.show', key: 'Not+A+Key' },
+        {
+          command: 'palette.show',
+          key: 'Mod+Shift+P',
+          context: 'invalid' as never,
+        },
+      ],
+      (command) => command === 'palette.show',
+      'linux',
+    );
+
+    expect(result.bindings).toEqual(bindings);
+    expect(result.issues.map((issue) => issue.reason)).toEqual([
+      'unknown-command',
+      'invalid-key',
+      'invalid-context',
+    ]);
+  });
+
+  it('rejects an override that conflicts with another command', () => {
+    const result = resolveKeymapOverrides(
+      bindings,
+      [{ command: 'palette.show', key: 'Mod+B', context: 'window' }],
+      (command) => command === 'palette.show' || command === 'sidebar.toggle',
+      'linux',
+    );
+
+    expect(result.bindings).toEqual(bindings);
+    expect(result.issues).toMatchObject([
+      { reason: 'conflict', command: 'palette.show' },
+    ]);
+  });
+
+  it('allows a non-conflicting override and reports no issue', () => {
+    const result = resolveKeymapOverrides(
+      bindings,
+      [{ command: 'palette.show', key: 'Mod+Shift+O', context: 'window' }],
+      (command) => command === 'palette.show',
+      'linux',
+    );
+
+    expect(result.issues).toEqual([]);
+    expect(
+      result.bindings.find((binding) => binding.command === 'palette.show'),
+    ).toMatchObject({ key: 'Mod+Shift+O', context: 'window' });
+  });
+
+  it('resolves Save All without colliding with editor strikethrough', () => {
+    const appBindings: KeyBinding[] = [
+      {
+        command: 'file.saveAll',
+        key: 'Mod+Alt+Shift+S',
+        context: 'window',
+      },
+      {
+        command: 'markdown.strikethrough',
+        key: 'Mod+Alt+S',
+        context: 'editor',
+      },
+    ];
+    const saveAll = keydown({
+      key: 's',
+      ctrlKey: true,
+      altKey: true,
+      shiftKey: true,
+    });
+    const strike = keydown({ key: 's', ctrlKey: true, altKey: true });
+
+    expect(resolveKeybinding(saveAll, appBindings, 'editor', 'linux')).toBe(
+      'file.saveAll',
+    );
+    expect(resolveKeybinding(strike, appBindings, 'editor', 'linux')).toBe(
+      'markdown.strikethrough',
+    );
   });
 });
 

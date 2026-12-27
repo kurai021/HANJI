@@ -66,6 +66,8 @@ export class MemoryPlatform implements Platform {
   readonly openFileQueue: Array<string | null> = [];
   readonly saveFileQueue: Array<string | null> = [];
   readonly openFolderQueue: Array<string | null> = [];
+  readonly initialFileQueue: string[] = [];
+  private readonly openFilesHandlers = new Set<(paths: string[]) => void>();
   readonly trashed: string[] = [];
   readonly directories = new Set<string>(['/']);
   private readonly files = new Map<string, Uint8Array>();
@@ -128,12 +130,21 @@ export class MemoryPlatform implements Platform {
 
   async grantDocumentPath(): Promise<void> {}
 
-  async onOpenFiles(): Promise<() => void> {
-    return () => undefined;
+  async onOpenFiles(handler: (paths: string[]) => void): Promise<() => void> {
+    this.openFilesHandlers.add(handler);
+    return () => {
+      this.openFilesHandlers.delete(handler);
+    };
   }
 
   async takeInitialFiles(): Promise<string[]> {
-    return [];
+    return this.initialFileQueue.splice(0);
+  }
+
+  emitOpenFiles(paths: string[]): void {
+    for (const handler of this.openFilesHandlers) {
+      handler(paths);
+    }
   }
 
   async writeTextFile(

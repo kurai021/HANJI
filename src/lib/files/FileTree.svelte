@@ -142,6 +142,12 @@
   }
 
   function onTreeKeydown(event: KeyboardEvent): void {
+    const modifier = event.ctrlKey || event.metaKey;
+    if (modifier && event.key.toLowerCase() === 'n') {
+      event.preventDefault();
+      beginNew(event.shiftKey ? 'newFolder' : 'newFile');
+      return;
+    }
     if (event.key === 'F2') {
       event.preventDefault();
       beginRename();

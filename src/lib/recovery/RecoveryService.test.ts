@@ -51,6 +51,106 @@ describe('RecoveryService', () => {
     });
   });
 
+  it('restores the cursor and selection with the recovered content', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    const source = newManager('source');
+    const document = source.openDocument({
+      path: '/notes/a.md',
+      content: 'saved',
+      hasBom: false,
+      lineEnding: 'LF',
+    });
+    const selected = source.getEditorState(document.id).update({
+      changes: { from: 0, to: 5, insert: 'draft' },
+      selection: { anchor: 1, head: 4 },
+    }).state;
+    source.updateEditorState(document.id, selected);
+
+    const recovery = new RecoveryService(platform);
+    recovery.schedule(source);
+    await recovery.flush();
+
+    const restored = newManager('restored');
+    await new RecoveryService(platform).restore(restored);
+
+    const restoredSelection = restored.getEditorState(document.id).selection;
+    expect(restoredSelection.main.anchor).toBe(1);
+    expect(restoredSelection.main.head).toBe(4);
+  });
+
+  it('clamps restored selection positions to recovered content', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    const source = newManager('source');
+    const document = source.openDocument({
+      path: '/notes/a.md',
+      content: 'saved',
+      hasBom: false,
+      lineEnding: 'LF',
+    });
+    const edited = source
+      .getEditorState(document.id)
+      .update({ changes: { from: 0, insert: 'draft' } }).state;
+    source.updateEditorState(document.id, edited);
+
+    const recovery = new RecoveryService(platform);
+    recovery.schedule(source);
+    await recovery.flush();
+
+    const stored = await platform.readJson<{
+      documents: Array<Record<string, unknown>>;
+    }>(RECOVERY_STORAGE_KEY);
+    expect(stored).toBeDefined();
+    const withoutSelection = {
+      ...stored,
+      documents: stored?.documents.map((entry) => ({
+        ...entry,
+        selection: {
+          ranges: [{ anchor: 999, head: 1000 }],
+          main: 0,
+        },
+      })),
+    };
+    await platform.writeJson(RECOVERY_STORAGE_KEY, withoutSelection);
+
+    const restored = newManager('restored');
+    await new RecoveryService(platform).restore(restored);
+
+    const state = restored.getEditorState(document.id);
+    expect(state.doc.toString()).toBe('draftsaved');
+    expect(state.selection.main.anchor).toBe(state.doc.length);
+    expect(state.selection.main.head).toBe(state.doc.length);
+  });
+
+  it('restores legacy snapshots that have no selection field', async () => {
+    const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
+    await platform.writeJson(RECOVERY_STORAGE_KEY, {
+      version: 1,
+      savedAt: '2026-01-01T00:00:00.000Z',
+      activeId: 'legacy',
+      documents: [
+        {
+          id: 'legacy',
+          name: 'a.md',
+          path: '/notes/a.md',
+          content: 'legacy draft',
+          savedContent: 'saved',
+          hasBom: false,
+          lineEnding: 'LF',
+          scrollTop: 0,
+          scrollLeft: 0,
+          externalStatus: 'present',
+        },
+      ],
+    });
+    const restored = newManager('restored');
+
+    await new RecoveryService(platform).restore(restored);
+
+    const state = restored.getEditorState('legacy');
+    expect(state.doc.toString()).toBe('legacy draft');
+    expect(state.selection.main.anchor).toBe(0);
+  });
+
   it('marks externally changed files and preserves the recovered draft', async () => {
     const platform = new MemoryPlatform({ '/notes/a.md': 'saved' });
     const source = newManager('source');

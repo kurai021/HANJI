@@ -16,6 +16,22 @@ export interface KeymapOverride {
   platform?: Exclude<TargetOS, 'unknown'>;
 }
 
+export type KeymapOverrideIssueReason =
+  'unknown-command' | 'invalid-key' | 'invalid-context' | 'conflict';
+
+export interface KeymapOverrideIssue {
+  index: number;
+  command: string;
+  key: string;
+  reason: KeymapOverrideIssueReason;
+  message: string;
+}
+
+export interface KeymapResolution {
+  bindings: KeyBinding[];
+  issues: KeymapOverrideIssue[];
+}
+
 interface ParsedKeybinding {
   key: string;
   ctrl: boolean;
@@ -183,22 +199,106 @@ export function formatKeybinding(binding: string, targetOS: TargetOS): string {
   return [...parts.map(formatPart), formatPart(mainKey)].join('+');
 }
 
-export function applyKeymapOverrides(
+export function resolveKeymapOverrides(
   bindings: readonly KeyBinding[],
   overrides: readonly KeymapOverride[],
   isKnownCommand: (command: string) => boolean = () => false,
-): KeyBinding[] {
+  targetOS: TargetOS = detectTargetOS(),
+): KeymapResolution {
   let result = [...bindings];
+  const issues: KeymapOverrideIssue[] = [];
 
-  for (const override of overrides) {
-    if (!isKnownCommand(override.command)) continue;
-    if (!parseKeybinding(override.key, 'linux')) continue;
+  const appliesToTarget = (binding: KeyBinding): boolean =>
+    !binding.platform || binding.platform === targetOS;
+  const sameKey = (left: KeyBinding, right: KeyBinding): boolean => {
+    const leftParsed = parseKeybinding(left.key, targetOS);
+    const rightParsed = parseKeybinding(right.key, targetOS);
+    if (!leftParsed || !rightParsed) return false;
+    return (
+      leftParsed.key === rightParsed.key &&
+      leftParsed.ctrl === rightParsed.ctrl &&
+      leftParsed.meta === rightParsed.meta &&
+      leftParsed.alt === rightParsed.alt &&
+      leftParsed.shift === rightParsed.shift
+    );
+  };
+  const report = (
+    index: number,
+    override: KeymapOverride,
+    reason: KeymapOverrideIssueReason,
+    message: string,
+  ): void => {
+    issues.push({
+      index,
+      command: override.command,
+      key: override.key,
+      reason,
+      message,
+    });
+  };
+
+  for (const [index, override] of overrides.entries()) {
+    if (!isKnownCommand(override.command)) {
+      report(
+        index,
+        override,
+        'unknown-command',
+        `Unknown command: ${override.command}`,
+      );
+      continue;
+    }
+
+    const parsed = parseKeybinding(override.key, targetOS);
+    if (!parsed) {
+      report(
+        index,
+        override,
+        'invalid-key',
+        `Invalid keybinding: ${override.key}`,
+      );
+      continue;
+    }
 
     const existing = result.find(
       (binding) => binding.command === override.command,
     );
     const context = override.context ?? existing?.context ?? 'window';
-    if (!COMMAND_CONTEXTS.includes(context)) continue;
+    if (!COMMAND_CONTEXTS.includes(context)) {
+      report(
+        index,
+        override,
+        'invalid-context',
+        `Invalid context for ${override.command}: ${String(context)}`,
+      );
+      continue;
+    }
+
+    const overrideApplies =
+      !override.platform || override.platform === targetOS;
+    const conflict = overrideApplies
+      ? result.find(
+          (binding) =>
+            binding.command !== override.command &&
+            binding.context === context &&
+            appliesToTarget(binding) &&
+            sameKey(binding, {
+              command: override.command,
+              key: override.key,
+              context,
+              platform: override.platform,
+            }),
+        )
+      : undefined;
+
+    if (conflict) {
+      report(
+        index,
+        override,
+        'conflict',
+        `${override.key} is already assigned to ${conflict.command} in ${context} context`,
+      );
+      continue;
+    }
 
     result = result.filter(
       (binding) =>
@@ -216,5 +316,13 @@ export function applyKeymapOverrides(
     });
   }
 
-  return result;
+  return { bindings: result, issues };
+}
+
+export function applyKeymapOverrides(
+  bindings: readonly KeyBinding[],
+  overrides: readonly KeymapOverride[],
+  isKnownCommand: (command: string) => boolean = () => false,
+): KeyBinding[] {
+  return resolveKeymapOverrides(bindings, overrides, isKnownCommand).bindings;
 }

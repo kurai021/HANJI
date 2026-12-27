@@ -5,6 +5,8 @@ export {
   type DocumentId,
   type DocumentManagerOptions,
   type DocumentManagerSnapshot,
+  type DocumentSelection,
+  type DocumentSelectionRange,
   type DocumentSnapshot,
   type ExternalFileStatus,
   type RestoreDocumentInput,

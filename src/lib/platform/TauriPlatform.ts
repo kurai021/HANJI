@@ -89,6 +89,7 @@ export class TauriPlatform implements Platform {
   readonly kind = 'tauri' as const;
   readonly window: WindowController = new TauriWindowController();
   private readonly store = new LazyStore('settings.json', { autoSave: false });
+  private storeWriteChain: Promise<void> = Promise.resolve();
 
   async openFileDialog(
     filters: FileDialogFilter[] = [],
@@ -141,18 +142,12 @@ export class TauriPlatform implements Platform {
   }
 
   async onOpenFiles(handler: (paths: string[]) => void): Promise<() => void> {
-    const unlisten = await listen<string[]>('mdwriter://open-files', (event) =>
+    // The native window handler emits this event for CLI/single-instance and
+    // drag-and-drop paths. Do not also subscribe to Tauri's drag-drop event:
+    // both arrive for the same drop and would open the same file twice.
+    return listen<string[]>('mdwriter://open-files', (event) =>
       handler(event.payload),
     );
-    const unlistenDrop = await getCurrentWindow().onDragDropEvent((event) => {
-      if (event.payload.type === 'drop') {
-        handler(event.payload.paths);
-      }
-    });
-    return () => {
-      unlisten();
-      unlistenDrop();
-    };
   }
 
   takeInitialFiles(): Promise<string[]> {
@@ -233,7 +228,20 @@ export class TauriPlatform implements Platform {
 
   async writeJson<T>(key: string, value: T): Promise<void> {
     await this.store.set(key, value);
-    await this.store.save();
+    const write = this.storeWriteChain.then(
+      () => this.persistStore(),
+      () => this.persistStore(),
+    );
+    this.storeWriteChain = write.catch(() => undefined);
+    await write;
+  }
+
+  private async persistStore(): Promise<void> {
+    const entries = await this.store.entries();
+    await invoke('save_store_atomic', {
+      fileName: 'settings.json',
+      contents: JSON.stringify(Object.fromEntries(entries), null, 2),
+    });
   }
 
   async watch(

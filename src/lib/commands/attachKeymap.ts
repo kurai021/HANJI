@@ -31,18 +31,21 @@ export function attachKeymap(
       typeof options.bindings === 'function'
         ? options.bindings()
         : options.bindings;
+    const context = options.getContext();
     const commandId = resolveKeybinding(
       keyboardEvent,
       bindings,
-      options.getContext(),
+      context,
       targetOS,
     );
     if (!commandId) return;
 
     keyboardEvent.preventDefault();
-    void options.registry.execute(commandId).catch((error: unknown) => {
-      options.onError?.(error, commandId);
-    });
+    void options.registry
+      .execute(commandId, undefined, context)
+      .catch((error: unknown) => {
+        options.onError?.(error, commandId);
+      });
   };
 
   target.addEventListener('keydown', listener);

@@ -45,7 +45,7 @@ describe('native capability set', () => {
         'store:allow-load',
         'store:allow-get',
         'store:allow-set',
-        'store:allow-save',
+        'store:allow-entries',
       ]),
     );
   });
@@ -70,6 +70,7 @@ describe('native capability set', () => {
       expect.arrayContaining([
         'opener:allow-reveal-item-in-dir',
         'dialog:allow-message',
+        'store:allow-save',
       ]),
     );
   });

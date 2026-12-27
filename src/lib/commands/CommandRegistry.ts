@@ -56,10 +56,17 @@ export class CommandRegistry {
     return !command.contexts || command.contexts.includes(context);
   }
 
-  async execute(id: string, args?: unknown): Promise<void> {
+  async execute(
+    id: string,
+    args?: unknown,
+    context?: CommandContext,
+  ): Promise<void> {
     const command = this.commands.get(id);
     if (!command) {
       throw new Error(`Unknown command: ${id}`);
+    }
+    if (context && !this.isAvailableIn(id, context)) {
+      throw new Error(`Command is not available in ${context} context: ${id}`);
     }
     await command.handler(args);
   }

@@ -81,10 +81,11 @@ export function parsePreferences(value: unknown): Preferences {
   return normalizeWritingModes({
     layout: candidate.layout === 'editor' ? 'editor' : 'split',
     splitRatio: clamp(candidate.splitRatio, 0.2, 0.8, 0.5),
+    scrollSyncEnabled: candidate.scrollSyncEnabled !== false,
     zenMode: candidate.zenMode === true,
     focusMode: candidate.focusMode === true,
     typewriterMode: candidate.typewriterMode === true,
-    fontSize: clamp(candidate.fontSize, 10, 32, 16),
+    fontSize: clamp(candidate.fontSize, 10, 32, 14),
     editorFont: isEditorFont(candidate.editorFont)
       ? candidate.editorFont
       : 'commit-mono',

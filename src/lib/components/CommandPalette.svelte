@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type {
+    CommandContext,
     CommandDefinition,
     CommandRegistry,
   } from '../commands/CommandRegistry';
@@ -15,9 +16,15 @@
     registry: CommandRegistry;
     bindings: readonly KeyBinding[];
     targetOS?: TargetOS;
+    context?: CommandContext;
   }
 
-  let { registry, bindings, targetOS = 'linux' }: Props = $props();
+  let {
+    registry,
+    bindings,
+    targetOS = 'linux',
+    context = 'window',
+  }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
@@ -30,6 +37,7 @@
     registry
       .list()
       .filter((command) => command.showInPalette !== false)
+      .filter((command) => registry.isAvailableIn(command.id, context))
       .filter((command) => {
         const haystack =
           `${command.title} ${command.category ?? ''}`.toLowerCase();
@@ -71,7 +79,7 @@
     errorMessage = '';
 
     try {
-      await registry.execute(command.id);
+      await registry.execute(command.id, undefined, context);
       if (command.id !== 'palette.close') {
         await registry.execute('palette.close');
       }

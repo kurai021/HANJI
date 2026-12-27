@@ -11,11 +11,11 @@
   import SpellcheckLanguageSelector from './lib/components/SpellcheckLanguageSelector.svelte';
   import FontSelector from './lib/components/FontSelector.svelte';
   import {
-    applyKeymapOverrides,
     attachKeymap,
     CommandRegistry,
     detectTargetOS,
     formatKeybinding,
+    resolveKeymapOverrides,
     type CommandContext,
     type KeyBinding,
   } from './lib/commands';
@@ -113,6 +113,7 @@
     null,
   );
   let paletteOpen = $state(false);
+  let paletteContext = $state<CommandContext>('window');
   let quickOpenOpen = $state(false);
   let helpOpen = $state(false);
   let quickOpenItems = $state<QuickOpenItem[]>([]);
@@ -121,6 +122,10 @@
   let sidebarView = $state<'files' | 'recents' | 'outline'>('outline');
   let activeFolder = $state<string | null>(null);
   let fileError = $state('');
+  let openQueue: string[] = [];
+  let queuedOpenPaths: string[] = [];
+  let openQueueReady = false;
+  let processingOpenQueue = false;
   let closeRequest = $state<{ id: DocumentId; name: string } | null>(null);
   let closeError = $state('');
   let closeWindowOpen = $state(false);
@@ -232,7 +237,7 @@
     { command: 'sidebar.toggle', key: 'Mod+Shift+B', context: 'window' },
     { command: 'file.save', key: 'Mod+S', context: 'window' },
     { command: 'file.saveAs', key: 'Mod+Shift+S', context: 'window' },
-    { command: 'file.saveAll', key: 'Mod+Alt+S', context: 'window' },
+    { command: 'file.saveAll', key: 'Mod+Alt+Shift+S', context: 'window' },
     { command: 'tab.close', key: 'Mod+W', context: 'window' },
     { command: 'tabs.next', key: 'Ctrl+Tab', context: 'window' },
     { command: 'tabs.next', key: 'Ctrl+PageDown', context: 'window' },
@@ -266,6 +271,10 @@
       return 'dialog';
 
     const activeElement = document.activeElement;
+    if (activeElement instanceof Element) {
+      if (activeElement.closest('.file-tree')) return 'fileTree';
+      if (activeElement.closest('.tabbar')) return 'tabs';
+    }
     if (
       activeElement instanceof Element &&
       activeElement.closest('.cm-search')
@@ -513,6 +522,40 @@
     await recents.addFile(path);
   }
 
+  function enqueueOpenPaths(paths: readonly string[]): void {
+    for (const path of paths) {
+      // Preserve the existing CLI/drag-and-drop surface: dialogs and Quick
+      // Open accept .txt, while native open events remain Markdown-only.
+      if (!/\.(?:md|markdown)$/i.test(path)) continue;
+      if (queuedOpenPaths.includes(path)) continue;
+      queuedOpenPaths.push(path);
+      openQueue.push(path);
+    }
+    void processOpenQueue();
+  }
+
+  async function processOpenQueue(): Promise<void> {
+    if (!openQueueReady || processingOpenQueue) return;
+    processingOpenQueue = true;
+    try {
+      while (openQueue.length > 0) {
+        const path = openQueue.shift();
+        if (!path) continue;
+        try {
+          await openDocumentPath(path);
+        } catch (error) {
+          fileError = errorMessage(error);
+        } finally {
+          queuedOpenPaths = queuedOpenPaths.filter(
+            (candidate) => candidate !== path,
+          );
+        }
+      }
+    } finally {
+      processingOpenQueue = false;
+    }
+  }
+
   async function openRecentEntry(entry: RecentEntry): Promise<void> {
     if (entry.kind === 'file') {
       await openDocumentPath(entry.path);
@@ -637,6 +680,7 @@
         closeError = 'Save was cancelled. The document remains open.';
         return;
       }
+      await recovery.flush();
       if (manager.isDirty(request.id)) {
         closeError =
           'The document changed while saving. Save again or discard before closing.';
@@ -672,6 +716,7 @@
   async function saveDocument(id: DocumentId): Promise<void> {
     try {
       await fileService.save(id);
+      await recovery.flush();
     } catch (error) {
       if (error instanceof ExternalChangeConflictError) {
         openConflict(error, 'save');
@@ -684,6 +729,7 @@
   async function saveAllDocuments(): Promise<void> {
     try {
       await fileService.saveAll();
+      await recovery.flush();
     } catch (error) {
       if (error instanceof ExternalChangeConflictError) {
         openConflict(error, 'save-all');
@@ -747,6 +793,7 @@
             ? { strategy: 'recreate', expectedVersion: request.version }
             : { strategy: 'overwrite', expectedVersion: request.version },
       });
+      await recovery.flush();
     } catch (error) {
       if (error instanceof ExternalChangeConflictError) {
         conflictRequest = {
@@ -777,6 +824,7 @@
     let result;
     try {
       result = await fileService.saveAs(request.id);
+      if (result === 'saved') await recovery.flush();
     } catch (error) {
       conflictError = errorMessage(error);
       return;
@@ -805,6 +853,7 @@
 
     try {
       await fileService.saveAll();
+      await recovery.flush();
     } catch (error) {
       if (error instanceof ExternalChangeConflictError) {
         openConflict(error, 'close-window');
@@ -862,7 +911,9 @@
     id: 'palette.show',
     title: 'Show Command Palette',
     category: 'Application',
+    showInPalette: false,
     handler: () => {
+      if (!paletteOpen) paletteContext = getCommandContext();
       paletteOpen = true;
       quickOpenOpen = false;
       helpOpen = false;
@@ -1036,7 +1087,9 @@
     handler: (args) =>
       reportErrors(async () => {
         const id = commandDocumentId(args);
-        if (id) await fileService.saveAs(id);
+        if (!id) return;
+        const result = await fileService.saveAs(id);
+        if (result === 'saved') await recovery.flush();
       }),
   });
   registry.register({
@@ -1093,6 +1146,16 @@
     handler: () => manager.activatePrevious(),
   });
 
+  registry.register({
+    id: 'view.toggleScrollSync',
+    title: 'Toggle Preview Scroll Sync',
+    category: 'View',
+    handler: () => {
+      void preferencesService.update({
+        scrollSyncEnabled: !prefs.scrollSyncEnabled,
+      });
+    },
+  });
   registry.register({
     id: 'view.togglePreview',
     title: 'Toggle Preview',
@@ -1188,12 +1251,27 @@
     });
   }
 
-  const effectiveBindings = $derived.by(() => {
-    const overridden = applyKeymapOverrides(
+  const keymapResolution = $derived(
+    resolveKeymapOverrides(
       bindings,
       prefs.keymapOverrides,
       (command) => registry.has(command),
-    );
+      targetOS,
+    ),
+  );
+  $effect(() => {
+    const issues = keymapResolution.issues;
+    if (issues.length === 0) {
+      if (fileError.startsWith('Keymap configuration:')) fileError = '';
+      return;
+    }
+    fileError = `Keymap configuration: ${issues
+      .map((issue) => issue.message)
+      .join('; ')}`;
+  });
+
+  const effectiveBindings = $derived.by(() => {
+    const overridden = keymapResolution.bindings;
     if (
       prefs.zenMode &&
       !paletteOpen &&
@@ -1383,6 +1461,7 @@
     let restoring = true;
     let cancelled = false;
     let detachClose: (() => void) | undefined;
+    let detachOpenFiles: (() => void) | undefined;
 
     const reportRecoveryError = (error: unknown) => {
       fileError = errorMessage(error);
@@ -1452,7 +1531,24 @@
       })
       .catch(reportRecoveryError);
 
-    void externalChanges.start().catch(reportRecoveryError);
+    void (async () => {
+      try {
+        const detach = await platform.onOpenFiles((paths) =>
+          enqueueOpenPaths(paths),
+        );
+        if (cancelled) detach();
+        else detachOpenFiles = detach;
+      } catch (error) {
+        fileError = `Could not initialize file opening: ${errorMessage(error)}`;
+      }
+
+      try {
+        const initialPaths = await platform.takeInitialFiles();
+        if (!cancelled) enqueueOpenPaths(initialPaths);
+      } catch (error) {
+        fileError = `Could not read initial files: ${errorMessage(error)}`;
+      }
+    })();
 
     void (async () => {
       try {
@@ -1464,6 +1560,11 @@
         reportRecoveryError(error);
       } finally {
         restoring = false;
+        openQueueReady = true;
+        void processOpenQueue();
+        if (!cancelled) {
+          void externalChanges.start().catch(reportRecoveryError);
+        }
       }
     })();
 
@@ -1478,6 +1579,9 @@
       unsubscribePersonalDictionary();
       detachKeymap();
       detachClose?.();
+      detachOpenFiles?.();
+      openQueue = [];
+      queuedOpenPaths = [];
       media?.removeEventListener?.('change', handleMediaChange);
       window.removeEventListener('beforeunload', flushRecovery);
       window.removeEventListener('beforeunload', flushPreferences);
@@ -1960,6 +2064,7 @@
           <SplitView
             ratio={splitRatio}
             showPreview={layout === 'split'}
+            syncScroll={prefs.scrollSyncEnabled}
             onRatioChange={setSplitRatio}
           >
             {#snippet editor()}
@@ -2123,7 +2228,12 @@
 {/if}
 
 {#if paletteOpen}
-  <CommandPalette {registry} bindings={effectiveBindings} {targetOS} />
+  <CommandPalette
+    {registry}
+    bindings={effectiveBindings}
+    {targetOS}
+    context={paletteContext}
+  />
 {/if}
 
 {#if quickOpenOpen}
