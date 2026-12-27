@@ -106,7 +106,9 @@ Invalid command names, malformed keys, invalid contexts, and conflicting
 bindings are reported without preventing the application from starting.
 Malformed or unknown overrides are ignored. A conflicting override is also
 rejected rather than stealing the existing command's shortcut; the existing
-binding remains active. A graphical keybinding editor is deferred.
+binding remains active. A platform-specific override replaces the generic
+binding only on that platform; the generic binding remains active on other
+platforms. A graphical keybinding editor is deferred.
 
 ## Vim acceptance cases (deferred profile)
 

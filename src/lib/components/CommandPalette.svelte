@@ -7,6 +7,7 @@
   } from '../commands/CommandRegistry';
   import {
     formatKeybinding,
+    isBindingAvailableOn,
     type KeyBinding,
     type TargetOS,
   } from '../commands/keymap';
@@ -67,7 +68,9 @@
 
   function shortcutFor(command: CommandDefinition): string {
     const binding = bindings.find(
-      (candidate) => candidate.command === command.id,
+      (candidate) =>
+        candidate.command === command.id &&
+        isBindingAvailableOn(candidate, targetOS),
     );
     return binding ? formatKeybinding(binding.key, targetOS) : '';
   }

@@ -11,6 +11,7 @@ export {
   detectTargetOS,
   eventMatchesKeybinding,
   formatKeybinding,
+  isBindingAvailableOn,
   normalizeKeyName,
   parseKeybinding,
   resolveKeybinding,

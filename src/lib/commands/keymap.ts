@@ -7,6 +7,7 @@ export interface KeyBinding {
   key: string;
   context: CommandContext;
   platform?: Exclude<TargetOS, 'unknown'>;
+  excludePlatforms?: readonly Exclude<TargetOS, 'unknown'>[];
 }
 
 export interface KeymapOverride {
@@ -119,6 +120,15 @@ export function eventMatchesKeybinding(
   );
 }
 
+export function isBindingAvailableOn(
+  binding: KeyBinding,
+  targetOS: TargetOS,
+): boolean {
+  if (binding.platform && binding.platform !== targetOS) return false;
+  if (targetOS === 'unknown') return true;
+  return !binding.excludePlatforms?.includes(targetOS);
+}
+
 export function resolveKeybinding(
   event: KeyboardEvent,
   bindings: readonly KeyBinding[],
@@ -129,7 +139,7 @@ export function resolveKeybinding(
 
   const candidates = bindings.filter(
     (binding) =>
-      (!binding.platform || binding.platform === targetOS) &&
+      isBindingAvailableOn(binding, targetOS) &&
       eventMatchesKeybinding(event, binding.key, targetOS),
   );
 
@@ -208,11 +218,13 @@ export function resolveKeymapOverrides(
   let result = [...bindings];
   const issues: KeymapOverrideIssue[] = [];
 
-  const appliesToTarget = (binding: KeyBinding): boolean =>
-    !binding.platform || binding.platform === targetOS;
-  const sameKey = (left: KeyBinding, right: KeyBinding): boolean => {
-    const leftParsed = parseKeybinding(left.key, targetOS);
-    const rightParsed = parseKeybinding(right.key, targetOS);
+  const sameKey = (
+    left: KeyBinding,
+    right: KeyBinding,
+    platform: TargetOS,
+  ): boolean => {
+    const leftParsed = parseKeybinding(left.key, platform);
+    const rightParsed = parseKeybinding(right.key, platform);
     if (!leftParsed || !rightParsed) return false;
     return (
       leftParsed.key === rightParsed.key &&
@@ -273,22 +285,29 @@ export function resolveKeymapOverrides(
       continue;
     }
 
-    const overrideApplies =
-      !override.platform || override.platform === targetOS;
-    const conflict = overrideApplies
-      ? result.find(
+    const platformsToCheck: TargetOS[] = override.platform
+      ? [override.platform]
+      : ['linux', 'macos', 'windows', 'unknown'];
+    const conflict = platformsToCheck
+      .map((platform) =>
+        result.find(
           (binding) =>
             binding.command !== override.command &&
             binding.context === context &&
-            appliesToTarget(binding) &&
-            sameKey(binding, {
-              command: override.command,
-              key: override.key,
-              context,
-              platform: override.platform,
-            }),
-        )
-      : undefined;
+            isBindingAvailableOn(binding, platform) &&
+            sameKey(
+              binding,
+              {
+                command: override.command,
+                key: override.key,
+                context,
+                platform: override.platform,
+              },
+              platform,
+            ),
+        ),
+      )
+      .find((binding) => binding !== undefined);
 
     if (conflict) {
       report(
@@ -300,14 +319,38 @@ export function resolveKeymapOverrides(
       continue;
     }
 
-    result = result.filter(
-      (binding) =>
-        !(
-          binding.command === override.command &&
-          binding.context === context &&
-          (!override.platform || binding.platform === override.platform)
-        ),
-    );
+    if (override.platform) {
+      const platform = override.platform;
+      result = result
+        .filter(
+          (binding) =>
+            !(
+              binding.command === override.command &&
+              binding.context === context &&
+              binding.platform === platform
+            ),
+        )
+        .map((binding) => {
+          if (
+            binding.command !== override.command ||
+            binding.context !== context ||
+            binding.platform
+          ) {
+            return binding;
+          }
+          const excluded = new Set(binding.excludePlatforms ?? []);
+          excluded.add(platform);
+          return { ...binding, excludePlatforms: [...excluded] };
+        });
+    } else {
+      result = result.filter(
+        (binding) =>
+          !(
+            binding.command === override.command && binding.context === context
+          ),
+      );
+    }
+
     result.push({
       command: override.command,
       key: override.key,

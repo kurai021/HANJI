@@ -16,6 +16,10 @@
 
 ### D6 — keymap override validation and reporting
 
+- Post-review correction: platform-specific overrides now replace the generic binding only on their platform. The generic binding is retained with a platform exclusion, so it continues to work on other platforms; multiple platform overrides accumulate correctly.
+- Conflict detection is evaluated on the override's platform (or all platforms for a generic override), independent of the host OS.
+- Command Palette shortcut labels use the same platform-availability check, avoiding display of an excluded generic shortcut.
+- Added Linux, macOS, and Windows tests for precedence, accumulation, conflicts, and shortcut display.
 - Added `resolveKeymapOverrides()`, which returns the effective bindings plus structured issues instead of silently dropping configuration.
 - Unknown commands, malformed keys, invalid contexts, and conflicts are reported without blocking startup.
 - Conflict policy: a conflicting override is rejected and the existing binding remains active; an override may not steal another command's shortcut in the same context.
@@ -106,8 +110,9 @@ The rebuilt AppImage was exercised with isolated HOME/XDG directories and the sa
 - `file.saveAll` from editor focus used `Mod+Alt+Shift+S` and wrote the file.
 - The new atomic settings writer preserved `preferences`, `recents`, and `recovery` in one valid `settings.json`; restart restored the saved theme and session.
 - Launching a second instance with another Markdown file opened it in the existing window, focused it, and added both paths to recents without a duplicate tab.
+- Post-review keymap check: with a Linux-only `file.saveAll` override, the old generic Save All shortcut no longer saved on Linux while the override shortcut saved successfully.
 
-AppImage SHA-256: `f81beaa0f0103c3f696e6ab1c191e9c0abfce32fa347b297f68abcd304154087`.
+AppImage SHA-256: `3b0224ad072bf6c4c1b52d9f45ec5ee3eb3d47aa6ec32928a8ce33c7534d7b39`.
 
 ## Limitations retained for final validation
 

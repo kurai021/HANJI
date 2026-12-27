@@ -119,6 +119,248 @@ describe('keybinding overrides', () => {
   });
 });
 
+describe('platform-specific keybinding overrides', () => {
+  const genericBindings: KeyBinding[] = [
+    { command: 'palette.show', key: 'Mod+P', context: 'window' },
+  ];
+  const modKey = (
+    platform: 'linux' | 'macos' | 'windows',
+    key: string,
+    modifiers: { shift?: boolean; alt?: boolean } = {},
+  ) =>
+    keydown({
+      key,
+      ctrlKey: platform !== 'macos',
+      metaKey: platform === 'macos',
+      shiftKey: modifiers.shift ?? false,
+      altKey: modifiers.alt ?? false,
+    });
+
+  it('replaces a generic binding only on the overridden platform', () => {
+    const result = resolveKeymapOverrides(
+      genericBindings,
+      [
+        {
+          command: 'palette.show',
+          key: 'Mod+Shift+P',
+          context: 'window',
+          platform: 'linux',
+        },
+      ],
+      (command) => command === 'palette.show',
+      'linux',
+    );
+
+    expect(result.issues).toEqual([]);
+    expect(
+      resolveKeybinding(
+        modKey('linux', 'p'),
+        result.bindings,
+        'window',
+        'linux',
+      ),
+    ).toBeNull();
+    expect(
+      resolveKeybinding(
+        modKey('linux', 'P', { shift: true }),
+        result.bindings,
+        'window',
+        'linux',
+      ),
+    ).toBe('palette.show');
+    expect(
+      resolveKeybinding(
+        modKey('macos', 'p'),
+        result.bindings,
+        'window',
+        'macos',
+      ),
+    ).toBe('palette.show');
+    expect(
+      resolveKeybinding(
+        modKey('windows', 'p'),
+        result.bindings,
+        'window',
+        'windows',
+      ),
+    ).toBe('palette.show');
+  });
+
+  it('accumulates platform overrides while preserving the generic binding elsewhere', () => {
+    const result = resolveKeymapOverrides(
+      genericBindings,
+      [
+        {
+          command: 'palette.show',
+          key: 'Mod+Shift+P',
+          context: 'window',
+          platform: 'linux',
+        },
+        {
+          command: 'palette.show',
+          key: 'Mod+Alt+P',
+          context: 'window',
+          platform: 'macos',
+        },
+      ],
+      (command) => command === 'palette.show',
+      'windows',
+    );
+
+    expect(result.issues).toEqual([]);
+    expect(
+      resolveKeybinding(
+        modKey('linux', 'P', { shift: true }),
+        result.bindings,
+        'window',
+        'linux',
+      ),
+    ).toBe('palette.show');
+    expect(
+      resolveKeybinding(
+        modKey('macos', 'P', { alt: true }),
+        result.bindings,
+        'window',
+        'macos',
+      ),
+    ).toBe('palette.show');
+    expect(
+      resolveKeybinding(
+        modKey('windows', 'p'),
+        result.bindings,
+        'window',
+        'windows',
+      ),
+    ).toBe('palette.show');
+    expect(
+      resolveKeybinding(
+        modKey('macos', 'p'),
+        result.bindings,
+        'window',
+        'macos',
+      ),
+    ).toBeNull();
+  });
+
+  it('detects conflicts on the overridden platform from any host OS', () => {
+    const platformBindings: KeyBinding[] = [
+      ...genericBindings,
+      {
+        command: 'other.command',
+        key: 'Mod+Shift+P',
+        context: 'window',
+        platform: 'macos',
+      },
+    ];
+    const result = resolveKeymapOverrides(
+      platformBindings,
+      [
+        {
+          command: 'palette.show',
+          key: 'Mod+Shift+P',
+          context: 'window',
+          platform: 'macos',
+        },
+      ],
+      () => true,
+      'linux',
+    );
+
+    expect(result.bindings).toEqual(platformBindings);
+    expect(result.issues).toMatchObject([
+      { reason: 'conflict', command: 'palette.show' },
+    ]);
+    expect(
+      resolveKeybinding(
+        modKey('macos', 'P', { shift: true }),
+        result.bindings,
+        'window',
+        'macos',
+      ),
+    ).toBe('other.command');
+  });
+
+  it('rejects a generic override that conflicts on any platform', () => {
+    const platformBindings: KeyBinding[] = [
+      ...genericBindings,
+      {
+        command: 'other.command',
+        key: 'Mod+B',
+        context: 'window',
+        platform: 'windows',
+      },
+    ];
+    const result = resolveKeymapOverrides(
+      platformBindings,
+      [
+        {
+          command: 'palette.show',
+          key: 'Mod+B',
+          context: 'window',
+        },
+      ],
+      () => true,
+      'linux',
+    );
+
+    expect(result.bindings).toEqual(platformBindings);
+    expect(result.issues).toMatchObject([
+      { reason: 'conflict', command: 'palette.show' },
+    ]);
+  });
+
+  it('keeps other platform-specific bindings when overriding one platform', () => {
+    const platformBindings: KeyBinding[] = [
+      ...genericBindings,
+      {
+        command: 'palette.show',
+        key: 'Mod+Shift+P',
+        context: 'window',
+        platform: 'macos',
+      },
+    ];
+    const result = resolveKeymapOverrides(
+      platformBindings,
+      [
+        {
+          command: 'palette.show',
+          key: 'Mod+Alt+P',
+          context: 'window',
+          platform: 'linux',
+        },
+      ],
+      (command) => command === 'palette.show',
+      'linux',
+    );
+
+    expect(result.issues).toEqual([]);
+    expect(
+      resolveKeybinding(
+        modKey('linux', 'P', { alt: true }),
+        result.bindings,
+        'window',
+        'linux',
+      ),
+    ).toBe('palette.show');
+    expect(
+      resolveKeybinding(
+        modKey('macos', 'P', { shift: true }),
+        result.bindings,
+        'window',
+        'macos',
+      ),
+    ).toBe('palette.show');
+    expect(
+      resolveKeybinding(
+        modKey('macos', 'p'),
+        result.bindings,
+        'window',
+        'macos',
+      ),
+    ).toBe('palette.show');
+  });
+});
+
 describe('keybinding formatting', () => {
   it('formats conventional shortcuts for Linux', () => {
     expect(formatKeybinding('Mod+Shift+P', 'linux')).toBe('Ctrl+Shift+P');
