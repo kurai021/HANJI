@@ -17,6 +17,7 @@
 ### D6 — keymap override validation and reporting
 
 - Post-review correction: platform-specific overrides now replace the generic binding only on their platform. The generic binding is retained with a platform exclusion, so it continues to work on other platforms; multiple platform overrides accumulate correctly.
+- Post-review correction: persisted `platform` values are validated against `linux`, `macos`, and `windows`. Invalid strings are preserved by `parsePreferences()` so the resolver can report the new `invalid-platform` issue; non-string values are rejected as malformed preferences. The diagnostic is surfaced in the application error banner.
 - Conflict detection is evaluated on the override's platform (or all platforms for a generic override), independent of the host OS.
 - Command Palette shortcut labels use the same platform-availability check, avoiding display of an excluded generic shortcut.
 - Added Linux, macOS, and Windows tests for precedence, accumulation, conflicts, and shortcut display.
@@ -97,7 +98,7 @@
 | ------------------------------------------------------------------ | --------------------------------- | -------------------------------------------- |
 | `npm run typecheck`                                                | Passed with pre-existing warnings | 0 errors; 50 Svelte warnings across 7 files. |
 | `npm run lint`                                                     | Passed                            | ESLint and Prettier checks passed.           |
-| `npm test`                                                         | Passed                            | 41 test files, 251 tests passed.             |
+| `npm test`                                                         | Passed                            | 41 test files, 261 tests passed.             |
 | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`        | Passed                            | No formatting differences.                   |
 | `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` | Passed                            | No warnings.                                 |
 | `cargo test --manifest-path src-tauri/Cargo.toml`                  | Passed                            | 10 Rust tests passed.                        |

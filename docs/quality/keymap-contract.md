@@ -102,8 +102,9 @@ A custom binding contains only:
 - Optional command arguments.
 - Optional platform.
 
-Invalid command names, malformed keys, invalid contexts, and conflicting
-bindings are reported without preventing the application from starting.
+Invalid command names, malformed keys, invalid contexts, invalid platforms
+(outside Linux, macOS, and Windows), and conflicting bindings are reported
+without preventing the application from starting.
 Malformed or unknown overrides are ignored. A conflicting override is also
 rejected rather than stealing the existing command's shortcut; the existing
 binding remains active. A platform-specific override replaces the generic

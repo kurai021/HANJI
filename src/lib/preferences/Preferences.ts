@@ -17,7 +17,7 @@ export interface KeymapOverride {
   command: string;
   key: string;
   context?: CommandContext;
-  platform?: 'linux' | 'macos' | 'windows';
+  platform?: string;
 }
 
 export interface Preferences {

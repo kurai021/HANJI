@@ -69,6 +69,27 @@ describe('PreferencesService', () => {
     });
   });
 
+  it('preserves invalid platform strings for resolver diagnostics', () => {
+    const override = {
+      command: 'palette.show',
+      key: 'Mod+Shift+P',
+      platform: 'freebsd',
+    };
+    expect(
+      parsePreferences({ keymapOverrides: [override] }).keymapOverrides,
+    ).toEqual([override]);
+  });
+
+  it('ignores keymap overrides with non-string platform values', () => {
+    expect(
+      parsePreferences({
+        keymapOverrides: [
+          { command: 'palette.show', key: 'Mod+Shift+P', platform: 42 },
+        ],
+      }).keymapOverrides,
+    ).toEqual([]);
+  });
+
   it('uses the canonical 14px editor font fallback', () => {
     expect(parsePreferences({}).fontSize).toBe(14);
     expect(parsePreferences({ fontSize: Number.NaN }).fontSize).toBe(14);

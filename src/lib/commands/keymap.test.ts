@@ -61,6 +61,31 @@ describe('keybinding overrides', () => {
     ]);
   });
 
+  it('reports invalid platforms without applying the override', () => {
+    const result = resolveKeymapOverrides(
+      bindings,
+      [
+        {
+          command: 'palette.show',
+          key: 'Mod+Shift+P',
+          context: 'window',
+          platform: 'freebsd',
+        },
+      ],
+      (command) => command === 'palette.show',
+      'linux',
+    );
+
+    expect(result.bindings).toEqual(bindings);
+    expect(result.issues).toMatchObject([
+      {
+        reason: 'invalid-platform',
+        command: 'palette.show',
+        message: 'Invalid platform for palette.show: freebsd',
+      },
+    ]);
+  });
+
   it('rejects an override that conflicts with another command', () => {
     const result = resolveKeymapOverrides(
       bindings,

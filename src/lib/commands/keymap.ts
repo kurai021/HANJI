@@ -14,11 +14,23 @@ export interface KeymapOverride {
   command: string;
   key: string;
   context?: CommandContext;
-  platform?: Exclude<TargetOS, 'unknown'>;
+  platform?: string;
 }
 
 export type KeymapOverrideIssueReason =
-  'unknown-command' | 'invalid-key' | 'invalid-context' | 'conflict';
+  | 'unknown-command'
+  | 'invalid-key'
+  | 'invalid-context'
+  | 'invalid-platform'
+  | 'conflict';
+
+const KEYMAP_PLATFORMS = ['linux', 'macos', 'windows'] as const;
+
+function isKeymapPlatform(
+  value: string,
+): value is Exclude<TargetOS, 'unknown'> {
+  return (KEYMAP_PLATFORMS as readonly string[]).includes(value);
+}
 
 export interface KeymapOverrideIssue {
   index: number;
@@ -260,6 +272,20 @@ export function resolveKeymapOverrides(
       continue;
     }
 
+    const requestedPlatform = override.platform;
+    if (
+      requestedPlatform !== undefined &&
+      !isKeymapPlatform(requestedPlatform)
+    ) {
+      report(
+        index,
+        override,
+        'invalid-platform',
+        `Invalid platform for ${override.command}: ${requestedPlatform}`,
+      );
+      continue;
+    }
+
     const parsed = parseKeybinding(override.key, targetOS);
     if (!parsed) {
       report(
@@ -285,8 +311,8 @@ export function resolveKeymapOverrides(
       continue;
     }
 
-    const platformsToCheck: TargetOS[] = override.platform
-      ? [override.platform]
+    const platformsToCheck: TargetOS[] = requestedPlatform
+      ? [requestedPlatform]
       : ['linux', 'macos', 'windows', 'unknown'];
     const conflict = platformsToCheck
       .map((platform) =>
@@ -301,7 +327,7 @@ export function resolveKeymapOverrides(
                 command: override.command,
                 key: override.key,
                 context,
-                platform: override.platform,
+                platform: requestedPlatform,
               },
               platform,
             ),
@@ -319,8 +345,8 @@ export function resolveKeymapOverrides(
       continue;
     }
 
-    if (override.platform) {
-      const platform = override.platform;
+    if (requestedPlatform) {
+      const platform = requestedPlatform;
       result = result
         .filter(
           (binding) =>
@@ -355,7 +381,7 @@ export function resolveKeymapOverrides(
       command: override.command,
       key: override.key,
       context,
-      platform: override.platform,
+      platform: requestedPlatform,
     });
   }
 

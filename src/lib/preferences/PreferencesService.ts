@@ -146,7 +146,9 @@ function isKeymapOverride(
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.command === 'string' && typeof candidate.key === 'string'
+    typeof candidate.command === 'string' &&
+    typeof candidate.key === 'string' &&
+    (candidate.platform === undefined || typeof candidate.platform === 'string')
   );
 }
 

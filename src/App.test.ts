@@ -1183,6 +1183,27 @@ describe('HANJI application shell', () => {
     expect(screen.getByRole('tab', { name: /Untitled-1/ })).toBeTruthy();
   });
 
+  it('reports persisted keymap overrides with invalid platforms', async () => {
+    const platform = new MemoryPlatform();
+    await platform.writeJson('preferences', {
+      keymapOverrides: [
+        {
+          command: 'palette.show',
+          key: 'Mod+Shift+P',
+          platform: 'freebsd',
+        },
+      ],
+    });
+    render(App, { props: { platform } });
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Invalid platform for palette.show: freebsd',
+      ),
+    );
+    expect(screen.getByRole('tab', { name: /Untitled-1/ })).toBeTruthy();
+  });
+
   it('opens platform file events through the shared application service', async () => {
     const platform = new MemoryPlatform({ '/notes/a.md': '# A' });
     render(App, { props: { platform } });
