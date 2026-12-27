@@ -4,6 +4,10 @@ Each phase ends with a working, tested increment and one or more focused
 commits. A later phase must not begin while the previous phase's acceptance
 checks are failing.
 
+This is the original implementation roadmap, not a current completion claim.
+Current behavior and verification are tracked in [Project status](status.md)
+and the dated audit checkpoints under `docs/audits/`.
+
 ## Phase 0 — Contracts and corpus
 
 - Record accepted architecture and product decisions.
@@ -75,12 +79,15 @@ Small deliverables:
 1. Zen chrome mode.
 2. Focus active-line dimming.
 3. Typewriter scrolling that respects manual reading.
-4. Combined-mode presets using the same editor instance.
-5. Persistent layout/mode preferences.
-6. Validated custom keymap overrides and shortcut help.
+4. Mutually exclusive Normal, Zen, Focus, and Typewriter modes using the same
+   editor instance.
+5. Persistent layout and writing-mode preferences.
+6. Validated custom keymap overrides and a Command Palette shortcut reference
+   (the GFM HelpDialog remains a separate surface).
 
-Exit gate: all approved mode combinations preserve document state, cursor,
-selection, scroll, and undo history; shortcuts do not leak across contexts.
+Exit gate: each writing mode preserves document state, cursor, selection,
+scroll, and undo history with either layout; shortcuts do not leak across
+contexts or platforms.
 
 ## Phase 5 — Export and content quality
 
@@ -104,6 +111,8 @@ Small deliverables:
 3. Packaged-application smoke tests on the documented distro matrix.
 4. ARM64 machine or VM verification.
 5. Installation, release, and known-limitation documentation.
+6. Release-tag/package-version consistency checks against the canonical
+   `package.json` version.
 
 Exit gate: the exact artifacts intended for release pass the acceptance
 matrix; release notes list the tested platforms honestly.

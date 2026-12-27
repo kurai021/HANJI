@@ -13,11 +13,11 @@ It keeps Markdown source at the heart of the experience, with a live preview alo
 - **Source-first editing:** Markdown remains visible and is always the source of truth.
 - **Live preview:** A side-by-side reading experience with GitHub Flavored Markdown, tables, task lists, emoji, math, Mermaid diagrams, and syntax highlighting.
 - **File management:** Tabs, local file tree, file creation and management, recent files, and Quick Open.
-- **Writing modes:** Zen, Focus, and Typewriter modes to adapt the workspace to your writing flow.
+- **Writing modes:** Mutually exclusive Normal, Zen, Focus, and Typewriter modes, plus independent split/editor-only layouts.
 - **Typography:** Curated offline typefaces with independent, persistent selectors for the editor and reading preview.
 - **Keyboard-first workflow:** Command palette, conventional keybindings, and configurable shortcuts.
 - **Editing tools:** In-document search and replace, regular expressions, and replace all.
-- **Document safety:** Unsaved-change protection, external file change detection, and session recovery.
+- **Document safety:** Unsaved-change protection, external file change detection, atomic session snapshots, and recovery with cursor/selection restoration.
 - **Export and printing:** Self-contained HTML export and system Print / Save as PDF.
 - **Spellbook:** Optional spellchecking for a more confident writing experience.
 
@@ -27,6 +27,9 @@ HANJI currently targets Linux, with packages for:
 
 - x86_64
 - ARM64 / aarch64
+
+Current release: **26.12.1**. `package.json` is the canonical version source;
+`npm run check:version` verifies npm, Cargo, Tauri, and lockfile metadata.
 
 The application is built with Tauri 2, Svelte 5, CodeMirror 6, and TypeScript.
 
@@ -48,6 +51,7 @@ npm run tauri dev
 ### Quality checks
 
 ```sh
+npm run check:version
 npm run typecheck
 npm run lint
 npm test
@@ -62,6 +66,10 @@ Build Linux AppImage and `.deb` packages for the host architecture:
 ```sh
 npm run tauri build
 ```
+
+The prebuild step verifies version metadata before packaging. Release tags must
+match the canonical version exactly (for example, tag `26.12.1` for version
+`26.12.1`).
 
 ## Documentation
 

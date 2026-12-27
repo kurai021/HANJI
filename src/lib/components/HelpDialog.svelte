@@ -269,9 +269,9 @@ function greet(name: string) &#123;
         </tbody>
       </table>
       <p>
-        Math is rendered with KaTeX. Mermaid diagrams and automatic tables of
-        contents are not part of this reference because their support is not
-        currently considered complete.
+        Math is rendered with KaTeX. Automatic tables of contents are not part
+        of this reference because that support is not currently considered
+        complete.
       </p>
     </section>
   </div>

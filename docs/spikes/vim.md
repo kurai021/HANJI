@@ -38,7 +38,7 @@ without becoming part of document persistence or rendering.
 - jsdom required geometry polyfills for CodeMirror measurement. The final
   suite must include a real browser engine for selection, cursor rendering,
   clipboard, and IME behavior.
-- Ex commands need an explicit MDWriter adapter. For example, `:w` and `:q`
+- Ex commands need an explicit HANJI adapter. For example, `:w` and `:q`
   must call the command registry, not access filesystem or tab state from
   inside the Vim module.
 - Application-level shortcuts must be resolved deliberately against Vim's

@@ -10,6 +10,7 @@ Accepted Architecture Decision Records (ADRs) preserve the rationale and constra
 | [0002 — Document tabs, editor state, and recovery](0002-document-and-editor-state.md) | Document identity, editor-state ownership, persistence, and recovery constraints. |
 | [0003 — Commands, writing modes, and keymaps](0003-commands-writing-modes-and-keymaps.md) | Command registry, keymap model, and presentation-mode architecture. |
 | [0004 — HANJI product identity and visual direction](0004-hanji-product-identity-and-visual-direction.md) | Product naming, positioning, tagline, and the visual direction represented by the current application. |
+| [0005 — Linux architectures, packaging, and verification](0005-linux-release-baseline.md) | Linux-first architecture, package formats, build baseline, and verification matrix. |
 
 ## How to add an ADR
 

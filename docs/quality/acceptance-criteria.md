@@ -60,8 +60,8 @@ These criteria are release gates, not a backlog of optional polish.
 
 - Split, editor-only, Zen, Focus, and Typewriter satisfy their dedicated
   contract.
-- All approved combinations preserve content, cursor, selection, scroll, and
-  undo history.
+- Every layout paired with each mutually exclusive writing mode preserves
+  content, cursor, selection, scroll, and undo history.
 - Split ratio and mode preferences persist.
 - Typewriter does not fight manual reading.
 

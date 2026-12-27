@@ -1,53 +1,79 @@
 # Initial keymap contract
 
-Notation: `Mod` is Ctrl on Linux and Command on macOS when that platform is
-introduced. Key names are resolved by CodeMirror for editor bindings and by
-the application dispatcher elsewhere.
+Notation: `Mod` is Ctrl on Linux/Windows and Command on macOS. Key names are
+resolved by CodeMirror for editor bindings and by the application dispatcher
+elsewhere. The Command Palette is the visible shortcut reference; the
+GFM-only HelpDialog is not a shortcut surface.
 
-## Precedence
+## Precedence and availability
 
 1. An open modal dialog owns keyboard input except for explicitly documented
    global commands.
 2. Palette, Quick Open, and search surfaces own their input while focused.
-3. Reserved window commands remain available from the editor and file tree.
-4. The focused editor, file tree, or tab strip handles its contextual keymap.
+3. Reserved window commands remain available from the editor, file tree, and
+   tab strip through the window-binding fallback.
+4. The focused editor, file tree, tab strip, or search panel handles its
+   contextual keymap.
 5. In the future Vim profile, the Vim engine owns editor-mode keys before the
    conventional editor keymap. Explicitly reserved application commands are
    handled by the command registry.
 
 No command may be executed twice because both a DOM listener and a
-CodeMirror keymap processed the same event.
+CodeMirror keymap processed the same event. `CommandRegistry.execute()`
+rejects a command when the supplied context is not one of its declared
+`contexts`; commands without `contexts` are available in every context.
 
 ## Window and document commands
 
-| Command | Default binding | Notes |
-|---|---|---|
-| `palette.show` | `Mod+Shift+P` | Searchable commands |
-| `quickOpen.show` | `Mod+P` | Open tabs, recents, and folder files |
-| `file.new` | `Mod+N` | New untitled document |
-| `file.open` | `Mod+O` | Native file picker |
-| `folder.open` | `Mod+Shift+O` | Native folder picker |
-| `file.save` | `Mod+S` | Save current document |
-| `file.saveAs` | `Mod+Shift+S` | Choose destination |
-| `file.saveAll` | `Mod+Alt+Shift+S` | Saves all dirty documents; avoids the editor strikethrough binding |
-| `tab.close` | `Mod+W` | Confirms if dirty |
-| `tab.next` | `Ctrl+Tab`, `Ctrl+PageDown` | Both bindings |
-| `tab.previous` | `Ctrl+Shift+Tab`, `Ctrl+PageUp` | Both bindings |
-| `sidebar.toggle` | `Mod+Shift+B` | Available in every context |
-| `fileTree.focus` | `Mod+Shift+E` | Shows tree if needed |
-| `preview.toggle` | `Mod+Shift+V` | Switches split/editor-only |
-| `zen.toggle` | `Mod+Alt+Z` | Does not reload the editor |
-| `focusMode.toggle` | `Mod+Alt+F` | Active-line dimming |
-| `typewriter.toggle` | `Mod+Alt+T` | Caret-centered scrolling |
-| `split.moveDividerLeft` | `Mod+Alt+Left` | Keyboard resizing |
-| `split.moveDividerRight` | `Mod+Alt+Right` | Keyboard resizing |
-| `font.increase` | `Mod+=` | Persist setting |
-| `font.decrease` | `Mod+-` | Persist setting |
-| `find.show` | `Mod+F` | Current document |
-| `replace.show` | `Mod+H` | Current document |
+| Command | Default binding | Availability |
+| --- | --- | --- |
+| `palette.show` | `Mod+Shift+P` | Window; hidden as an entry inside the palette |
+| `quickOpen.show` | `Mod+P` | Window |
+| `help.show` | `F1` | Window |
+| `preferences.toggle` | `Mod+,` | Window |
+| `file.new` | `Mod+N` | Window |
+| `file.open` | `Mod+O` | Window |
+| `folder.open` | `Mod+Shift+O` | Window |
+| `file.save` | `Mod+S` | Window |
+| `file.saveAs` | `Mod+Shift+S` | Window |
+| `file.saveAll` | `Mod+Alt+Shift+S` | Window; avoids editor strikethrough |
+| `tab.close` | `Mod+W` | Window; confirms if dirty |
+| `tabs.next` | `Ctrl+Tab`, `Ctrl+PageDown` | Window |
+| `tabs.previous` | `Ctrl+Shift+Tab`, `Ctrl+PageUp` | Window |
+| `sidebar.toggle` | `Mod+Shift+B` | Window fallback |
+| `view.togglePreview` | `Mod+Shift+V` | Window |
+| `theme.toggle` | `Mod+Shift+L` | Window |
+| `syntax.toggleColors` | `Mod+Alt+Shift+C` | Window |
+| `split.moveDividerLeft` | `Mod+Alt+Left` | Window |
+| `split.moveDividerRight` | `Mod+Alt+Right` | Window |
+| `view.toggleZen` | `Mod+Alt+Z` | Window |
+| `focusMode.toggle` | `Mod+Alt+F` | Window |
+| `typewriter.toggle` | `Mod+Alt+T` | Window |
+| `font.increase` | `Mod+=` | Window |
+| `font.decrease` | `Mod+-` | Window |
+| `search.find` | `Mod+F` | Editor |
+| `search.replace` | `Mod+H` | Editor |
+| `spellcheck.addToDictionary` | `Mod+Shift+A` | Editor |
 
 `Mod+B` means bold when the editor owns the key. Outside an editor-specific
 formatting context, `Mod+Shift+B` remains the unambiguous sidebar command.
+
+Additional commands are available from the Command Palette without a default
+binding: `about.show`, `outline.show`, `export.html`, `file.print`, and
+`view.toggleScrollSync`. `zen.exit` is a hidden command that receives
+`Escape` only while Zen mode is active and no overlay is open.
+
+## Transient surface bindings
+
+| Context | Binding | Command |
+| --- | --- | --- |
+| Command Palette | `Escape` | `palette.close` |
+| Quick Open | `Escape` | `quickOpen.close` |
+| Search panel | `Mod+Z` | `document.undo` |
+| Search panel | `Mod+Shift+Z`, `Mod+Y` | `document.redo` |
+
+The search input itself retains native text-editing undo/redo behavior. These
+document-history bindings apply to the search panel's non-input controls.
 
 ## Markdown editor commands
 
@@ -74,10 +100,13 @@ indents and outdents list items where applicable.
 
 ## File tree context
 
+These keys are handled by the tree component when it has focus; they are not
+forced through the global registry:
+
 | Key | Action |
 |---|---|
 | Arrow keys | Navigate/expand/collapse |
-| `Enter` | Open selected file or toggle directory |
+| `Enter` / `Space` | Open selected file or toggle directory |
 | `F2` | Rename |
 | `Delete` | Move to trash after confirmation |
 | `Mod+N` | New file in selected directory |
@@ -99,17 +128,24 @@ A custom binding contains only:
 - Command identifier.
 - Key sequence supported by the implementation.
 - Optional context.
-- Optional command arguments.
 - Optional platform.
+- Optional command arguments.
 
 Invalid command names, malformed keys, invalid contexts, invalid platforms
 (outside Linux, macOS, and Windows), and conflicting bindings are reported
-without preventing the application from starting.
-Malformed or unknown overrides are ignored. A conflicting override is also
+without preventing the application from starting. Malformed, unknown, or
+invalid-platform overrides are ignored. A conflicting override is also
 rejected rather than stealing the existing command's shortcut; the existing
-binding remains active. A platform-specific override replaces the generic
-binding only on that platform; the generic binding remains active on other
-platforms. A graphical keybinding editor is deferred.
+binding remains active.
+
+A platform-specific override replaces the generic binding only on that
+platform. The generic binding remains active on other platforms, and multiple
+platform-specific overrides accumulate. Conflict checks run against the
+override's platform, not the host platform, so a macOS override is validated
+for macOS even while running on Linux. The Command Palette displays the
+shortcut that applies to the current platform.
+
+A graphical keybinding editor is deferred.
 
 ## Vim acceptance cases (deferred profile)
 

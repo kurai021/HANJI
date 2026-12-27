@@ -72,7 +72,7 @@ export class PersonalDictionaryService implements Readable<readonly string[]> {
       this.store.set(this.words);
     } catch (error) {
       console.error(
-        '[MDWriter spellcheck] Could not load personal dictionary.',
+        '[HANJI spellcheck] Could not load personal dictionary.',
         error,
       );
     }

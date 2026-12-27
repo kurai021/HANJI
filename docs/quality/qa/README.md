@@ -1,6 +1,6 @@
 # QA history
 
-This directory stores dated, evidence-backed QA reports for critical MDWriter
+This directory stores dated, evidence-backed QA reports for critical HANJI
 changes. These reports are historical records; they are not part of the build
 and do not replace the living [acceptance criteria](../acceptance-criteria.md).
 

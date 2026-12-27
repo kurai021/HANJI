@@ -51,7 +51,7 @@ It is not Neovim or LazyVim:
 
 - It does not load `init.lua`, `.vimrc`, or Neovim plugins.
 - It does not provide LSP, Telescope, or a plugin ecosystem.
-- MDWriter Ex commands such as write and close must be explicitly connected
+- HANJI Ex commands such as write and close must be explicitly connected
   to the command registry.
 - Application shortcuts must coexist with normal, insert, and visual modes.
 
@@ -61,22 +61,24 @@ prevent it. Its compartment can be disabled without changing the editor
 core. Official Vim support is announced only after its own acceptance suite
 passes.
 
-### Presentation modes are orthogonal
+### Writing modes are mutually exclusive
 
-The writing experience is modeled as independent options:
+Normal, Zen, Focus, and Typewriter are four mutually exclusive writing modes:
 
-- Layout: split or editor-only.
-- Chrome: normal or Zen.
-- Focus: off or active-line dimming.
-- Typewriter: off or on.
-- Split ratio and editor font settings.
+- Normal: no special writing mode is active.
+- Zen: reduces surrounding application chrome.
+- Focus: dims lines other than the active line.
+- Typewriter: keeps the caret vertically centered through automatic scrolling.
 
-They are not four mutually exclusive editor implementations. The same
-`EditorState` and document survive all mode changes.
+Only one writing mode is active at a time. Selecting the active special mode
+returns to Normal. The modes are implemented through CodeMirror compartments
+and application presentation state, not by creating separate editor
+implementations or replacing the document. The same `EditorState`, selection,
+undo history, and document survive every mode change.
 
-Zen may be combined with split. It removes application chrome; it does not
-silently change the layout. Focus and Typewriter can be combined with either
-layout.
+Layout is independent of writing mode: split or editor-only can be combined
+with Normal, Zen, Focus, or Typewriter. Split ratio and editor font settings
+are also independent. Zen does not silently change the layout.
 
 ### Typewriter behavior
 

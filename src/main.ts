@@ -5,7 +5,7 @@ import './app.css';
 const target = document.getElementById('app');
 
 if (!target) {
-  throw new Error('MDWriter root element is missing');
+  throw new Error('HANJI root element is missing');
 }
 
 export default mount(App, { target });

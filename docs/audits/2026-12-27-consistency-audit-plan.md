@@ -1,11 +1,11 @@
 # HANJI consistency and robustness audit — execution plan
 
-- Status: final consolidated plan; execution not started.
+- Status: final consolidated plan; Phases 0–3 complete for review, with Phase 3 documented in `docs/audits/2026-12-27-checkpoint-3.md`.
 - Plan date: 2026-12-27.
 - Repository baseline inspected during planning: `master` at `3b75ad3` (`docs: clarify agent use of design references`).
 - Execution branch: create a new branch from the current `master` at execution time; suggested name `audit/2026-12-27-consistency`. Do not work on `master`.
 - Scope: documentation-versus-implementation consistency, data integrity, security, recoverability, technical debt, and a phased correction strategy.
-- Execution precondition: explicit owner authorization before creating the branch or running Phase 0.
+- Execution authorization: granted for the audit branch and for Phases 0 through 3 as recorded in the checkpoint documents.
 
 This file records the approved audit plan so that execution does not depend on prior conversation context. It describes planned work, not implemented behavior.
 
@@ -406,9 +406,11 @@ Largest Phase 1 uncertainties: external conflict flow and close-with-recovery be
 - [ ] Versions aligned across `package.json`, Cargo/Tauri, AboutDialog, and release.
 - [ ] `docs/status.md`, `docs/roadmap.md`, and `README.md` reflect verified final behavior.
 
-## 10. Authorization state
+## 10. Execution state
 
 - DOC6 is closed and satisfied by Command Palette.
-- No branch has been created and no audit phase has been executed.
-- Only this plan document has been added.
-- Execution begins with explicit owner authorization for Phase 0.
+- Execution branch: `audit/2026-12-27-consistency`; `master` has not been modified.
+- Phase 0 baseline: recorded in `docs/audits/2026-12-27-baseline.md`.
+- Phase 1: implemented and reviewed in `docs/audits/2026-12-27-checkpoint-1.md`; post-review R1–R3 fixes are committed.
+- Phase 2: implemented and accepted in `docs/audits/2026-12-27-checkpoint-2.md`, including the post-review keymap corrections.
+- Phase 3: documentation and metadata corrections complete for review in `docs/audits/2026-12-27-checkpoint-3.md`.

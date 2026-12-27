@@ -1,4 +1,4 @@
-# ADR 0004: Linux architectures, packaging, and verification
+# ADR 0005: Linux architectures, packaging, and verification
 
 - Status: Accepted
 - Date: 2026-12-17
