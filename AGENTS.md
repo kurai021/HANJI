@@ -41,13 +41,17 @@ Treat these as product constraints, not optional visual inspiration:
 
 ## Architecture and implementation
 
-### Astro and rendering
+### Astro, rendering, and interactive components
 
-- Keep the site static-first. Prefer Astro components and build-time rendering over client-side frameworks or hydration.
-- Add client-side JavaScript only for a clear user-facing interaction that cannot be handled cleanly with HTML and CSS.
-- Do not add React, Svelte, Vue, a router, a CMS, or another framework for isolated interactions.
-- Keep page structure in Astro, shared document structure in layouts, reusable behavior in focused utilities, and presentation in the existing styling system.
-- Do not turn the landing page into a complex component architecture without a demonstrated need.
+- Keep Astro as the site's foundation: it owns routing, page composition, layouts, static generation, and the overall delivery model.
+- Static-first is a rendering strategy, not a prohibition on interactive frameworks. Use Astro components and build-time rendering for content that does not need client-side behavior.
+- Use Svelte when an interactive or animated experience benefits from component state, lifecycle, transitions, or richer interaction. Good candidates include expressive navigation, interactive product demonstrations, playful editorial details, scroll-aware experiences, and other moments where motion or responsiveness makes the page feel more alive.
+- Prefer Svelte for new framework-powered interactive islands unless a concrete requirement makes another framework a better fit. Do not introduce React, Vue, or multiple competing frameworks by default.
+- Keep hydration scoped to the components that need it. Use Astro's client directives deliberately; do not hydrate an entire page merely because one component is interactive.
+- When Svelte is needed, add and configure the official Astro Svelte integration and its dependencies, keeping the existing static output and GitHub Pages deployment model intact. Update the lockfile and verify the production build.
+- Do not add a framework just to wrap a static element or reproduce behavior that HTML and CSS already handle cleanly. Equally, do not avoid Svelte when it materially improves the interaction or creative possibilities.
+- Keep page structure and shared document structure in Astro, reusable interactive experiences in focused Svelte components, shared behavior in focused utilities, and presentation in the existing styling system.
+- Avoid unnecessary component architecture, but allow the complexity justified by a genuinely richer experience.
 - Keep TypeScript strict. Avoid `any`, unsafe casts, non-null assertions, and suppression comments unless there is a documented reason.
 - Follow the existing code style and formatting in the file being changed. Do not reformat unrelated files.
 
