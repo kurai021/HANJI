@@ -2,7 +2,7 @@
 
 - Branch represented: `audit/2026-12-27-consistency`
 - Documentation snapshot: 2026-12-27
-- Scope of this snapshot: Phases 0–2 of the consistency audit are implemented and accepted; Phase 3 documentation and metadata corrections are complete for review. Phase 4 optional work and Phase 5 final release validation have not started.
+- Scope of this snapshot: Phases 0–3 of the consistency audit are implemented and Phase 5 final verification is complete for owner review. Phase 4 optional work was not started.
 
 ## Product
 
@@ -54,20 +54,23 @@ The detailed, source-linked reference is the [Design system](design/README.md); 
 - [Quality contracts and QA evidence](quality/README.md)
 - [Implementation roadmap](roadmap.md)
 - [Consistency audit plan and checkpoints](audits/2026-12-27-consistency-audit-plan.md)
+- [Final verification](audits/2026-12-27-final-verification.md)
 - [Agent instructions](../AGENTS.md)
 
 ## Verification status
 
-Checks run on this Phase 3 candidate tree:
+Checks run during Phase 5 final verification on the current branch:
 
+- `npm ci`: passed with 0 vulnerabilities.
 - `npm run check:version`: passed; all version metadata equals `26.12.1`.
 - `npm run typecheck`: passed with 0 errors and 50 pre-existing Svelte warnings across 7 files.
 - `npm run lint`: passed.
 - `npm test`: 42 test files, 263 tests passed.
 - `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test`: passed; 10 Rust tests passed.
 - `npm run tauri build`: passed, producing AppImage and `.deb` artifacts for the host architecture.
+- Packaged AppImage and extracted `.deb` smoke checks passed as recorded in [Final verification](audits/2026-12-27-final-verification.md).
 
-Earlier Phase 1 and Phase 2 AppImage smoke checks are recorded in the audit checkpoints. The remaining packaged-app limitations are reserved for Phase 5 final validation; this snapshot does not claim release acceptance.
+The final report documents the remaining native drag-and-drop, external-side-effect, watcher-overlap, TOCTOU, and release-operation limitations. This snapshot does not claim release acceptance or an integration decision.
 
 ## Maintenance note
 

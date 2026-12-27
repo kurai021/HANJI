@@ -126,3 +126,7 @@ AppImage SHA-256: `3b0224ad072bf6c4c1b52d9f45ec5ee3eb3d47aa6ec32928a8ce33c7534d7
 ## Review gate
 
 Phase 2 implementation and automated/package smoke verification are complete for review. Checkpoint 2 remains pending owner acceptance; it is not self-approved. Do not start Phase 3 until the Phase 2 results and scope are accepted.
+
+## Subsequent verification
+
+Phase 3 corrections and Phase 5 final verification were completed after this checkpoint. See `docs/audits/2026-12-27-checkpoint-3.md` and `docs/audits/2026-12-27-final-verification.md` for the current state.

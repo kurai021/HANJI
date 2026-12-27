@@ -146,3 +146,7 @@ AppImage tested SHA-256: `0f5460483feb724f3ffffba57874943b704e7c1f583d1c02892725
 ## Review gate
 
 Phase 0 baseline checks and Phase 1 automated/package validation are complete for review. Checkpoint 1 remains pending owner acceptance; it is not self-approved. Do not start Phase 2 until the Phase 1 results and scope are accepted.
+
+## Subsequent verification
+
+Phases 2 and 3 were completed and accepted after this checkpoint. Phase 5 final verification is recorded in `docs/audits/2026-12-27-final-verification.md`.

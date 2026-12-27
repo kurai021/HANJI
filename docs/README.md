@@ -10,7 +10,7 @@ This directory contains the maintained documentation for the current application
 - [Quality contracts](quality/README.md) — behavior and acceptance requirements.
 - [Implementation roadmap](roadmap.md) — planned work, not a description of current implementation.
 - [Consistency audit execution plan](audits/2026-12-27-consistency-audit-plan.md) — approved audit scope and phased execution plan.
-- [Phase 0 baseline](audits/2026-12-27-baseline.md), [Checkpoint 1](audits/2026-12-27-checkpoint-1.md), [Checkpoint 2](audits/2026-12-27-checkpoint-2.md), and [Checkpoint 3](audits/2026-12-27-checkpoint-3.md) — executed audit evidence and review gates.
+- [Phase 0 baseline](audits/2026-12-27-baseline.md), [Checkpoint 1](audits/2026-12-27-checkpoint-1.md), [Checkpoint 2](audits/2026-12-27-checkpoint-2.md), and [Checkpoint 3](audits/2026-12-27-checkpoint-3.md), plus [Final verification](audits/2026-12-27-final-verification.md) — executed audit evidence and review gates.
 
 ## Documentation authority
 

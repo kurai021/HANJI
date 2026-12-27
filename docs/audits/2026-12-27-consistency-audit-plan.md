@@ -1,6 +1,6 @@
 # HANJI consistency and robustness audit — execution plan
 
-- Status: final consolidated plan; Phases 0–3 complete for review, with Phase 3 documented in `docs/audits/2026-12-27-checkpoint-3.md`.
+- Status: final consolidated plan; Phases 0–3 and Phase 5 final verification are complete for owner review. Phase 4 remains optional and unstarted.
 - Plan date: 2026-12-27.
 - Repository baseline inspected during planning: `master` at `3b75ad3` (`docs: clarify agent use of design references`).
 - Execution branch: create a new branch from the current `master` at execution time; suggested name `audit/2026-12-27-consistency`. Do not work on `master`.
@@ -414,3 +414,5 @@ Largest Phase 1 uncertainties: external conflict flow and close-with-recovery be
 - Phase 1: implemented and reviewed in `docs/audits/2026-12-27-checkpoint-1.md`; post-review R1–R3 fixes are committed.
 - Phase 2: implemented and accepted in `docs/audits/2026-12-27-checkpoint-2.md`, including the post-review keymap corrections.
 - Phase 3: documentation and metadata corrections complete for review in `docs/audits/2026-12-27-checkpoint-3.md`.
+- Phase 4: optional improvements remain unstarted by choice.
+- Phase 5: final verification complete for owner review in `docs/audits/2026-12-27-final-verification.md`.

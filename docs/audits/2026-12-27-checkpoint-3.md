@@ -87,4 +87,8 @@ New AppImage SHA-256: `2cc253f16b1bbf7ebb845e2a932998c4e937460386fa660b8e4c5efcf
 
 ## Review gate
 
-Phase 3 documentation and metadata corrections are complete for review. Checkpoint 3 is not self-approved. Phase 4 optional work and Phase 5 final validation have not started.
+Phase 3 documentation and metadata corrections are complete for review. Checkpoint 3 is not self-approved. Phase 4 optional work remains unstarted.
+
+## Subsequent final verification
+
+Phase 5 final verification has since been completed and recorded in `docs/audits/2026-12-27-final-verification.md`. That report contains the final artifact hashes, complete check results, packaged validation, and remaining limitations.
