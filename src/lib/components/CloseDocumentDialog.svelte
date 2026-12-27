@@ -5,7 +5,7 @@
     documentName: string;
     errorMessage?: string;
     oncancel: () => void;
-    ondiscard: () => void;
+    ondiscard: () => void | Promise<void>;
     onsave: () => Promise<void>;
   }
 
@@ -18,7 +18,7 @@
   }: Props = $props();
   let dialog: HTMLDialogElement;
   let cancelButton: HTMLButtonElement;
-  let saving = $state(false);
+  let busyAction = $state<'save' | 'discard' | null>(null);
 
   onMount(() => {
     if (typeof dialog.showModal === 'function') {
@@ -29,13 +29,18 @@
     cancelButton.focus();
   });
 
-  async function save(): Promise<void> {
-    saving = true;
+  async function run(action: () => void | Promise<void>): Promise<void> {
+    if (busyAction) return;
+    busyAction = action === save ? 'save' : 'discard';
     try {
-      await onsave();
+      await action();
     } finally {
-      saving = false;
+      busyAction = null;
     }
+  }
+
+  async function save(): Promise<void> {
+    await onsave();
   }
 </script>
 
@@ -45,7 +50,7 @@
   aria-labelledby="close-dialog-title"
   oncancel={(event) => {
     event.preventDefault();
-    oncancel();
+    if (!busyAction) oncancel();
   }}
 >
   <h2 id="close-dialog-title">Unsaved changes</h2>
@@ -56,16 +61,26 @@
     <p class="error" role="alert">{errorMessage}</p>
   {/if}
   <div class="actions">
-    <button type="button" class="save" disabled={saving} onclick={save}>
-      {saving ? 'Saving…' : 'Save'}
+    <button
+      type="button"
+      class="save"
+      disabled={busyAction !== null}
+      onclick={() => run(save)}
+    >
+      {busyAction === 'save' ? 'Saving…' : 'Save'}
     </button>
-    <button type="button" class="discard" disabled={saving} onclick={ondiscard}>
-      Discard
+    <button
+      type="button"
+      class="discard"
+      disabled={busyAction !== null}
+      onclick={() => run(ondiscard)}
+    >
+      {busyAction === 'discard' ? 'Discarding…' : 'Discard'}
     </button>
     <button
       type="button"
       bind:this={cancelButton}
-      disabled={saving}
+      disabled={busyAction !== null}
       onclick={oncancel}
     >
       Cancel

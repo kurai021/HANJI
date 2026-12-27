@@ -100,7 +100,7 @@ describe('spellcheckExtension', () => {
     await vi.waitFor(() => {
       expect(error).toHaveBeenCalledWith(
         expect.stringContaining(
-          '[MDWriter spellcheck] Failed to check 2 words (es).',
+          '[HANJI spellcheck] Failed to check 2 words (es).',
         ),
         expect.any(Error),
       );

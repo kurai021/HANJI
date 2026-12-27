@@ -1,5 +1,5 @@
 import { writable, type Readable } from 'svelte/store';
-import type { EditorState } from '@codemirror/state';
+import { EditorSelection, type EditorState } from '@codemirror/state';
 import type { LineEnding, TextFileContent } from '../platform';
 import { createDocumentEditorState } from '../editor/createDocumentEditorState';
 import {
@@ -56,6 +56,16 @@ export interface DocumentManagerOptions {
 
 export type CloseDocumentResult = 'closed' | 'dirty';
 
+export interface DocumentSelectionRange {
+  anchor: number;
+  head: number;
+}
+
+export interface DocumentSelection {
+  ranges: DocumentSelectionRange[];
+  main: number;
+}
+
 export interface RestoreDocumentInput {
   id: DocumentId;
   name: string;
@@ -67,6 +77,7 @@ export interface RestoreDocumentInput {
   scrollTop: number;
   scrollLeft: number;
   externalStatus: ExternalFileStatus;
+  selection?: DocumentSelection;
 }
 
 let fallbackDocumentId = 0;
@@ -227,7 +238,12 @@ export class DocumentManager implements Readable<DocumentManagerSnapshot> {
 
   markSaved(
     id: DocumentId,
-    options: { path?: string; hasBom?: boolean; lineEnding?: LineEnding } = {},
+    options: {
+      path?: string;
+      content?: string;
+      hasBom?: boolean;
+      lineEnding?: LineEnding;
+    } = {},
   ): void {
     const record = this.requireRecord(id);
     if (options.path !== undefined) {
@@ -237,7 +253,7 @@ export class DocumentManager implements Readable<DocumentManagerSnapshot> {
     if (options.hasBom !== undefined) record.hasBom = options.hasBom;
     if (options.lineEnding !== undefined)
       record.lineEnding = options.lineEnding;
-    record.savedContent = editorContent(record.state);
+    record.savedContent = options.content ?? editorContent(record.state);
     record.externalStatus = 'present';
     this.syncStore();
   }
@@ -259,11 +275,15 @@ export class DocumentManager implements Readable<DocumentManagerSnapshot> {
       throw new Error(`Document already exists: ${input.id}`);
     }
 
+    const state = this.createState(input.id, input.content, input.lineEnding);
+    const restoredState = input.selection
+      ? this.withSelection(state, input.selection)
+      : state;
     const record: DocumentRecord = {
       id: input.id,
       name: input.name,
       path: input.path,
-      state: this.createState(input.id, input.content, input.lineEnding),
+      state: restoredState,
       savedContent: input.savedContent,
       hasBom: input.hasBom,
       lineEnding: input.lineEnding,
@@ -369,6 +389,30 @@ export class DocumentManager implements Readable<DocumentManagerSnapshot> {
       }
     }
     if (changed) this.syncStore();
+  }
+
+  private withSelection(
+    state: EditorState,
+    selection: DocumentSelection,
+  ): EditorState {
+    if (selection.ranges.length === 0) return state;
+    const length = state.doc.length;
+    const clamp = (position: number): number =>
+      Math.max(0, Math.min(Math.trunc(position), length));
+    try {
+      const ranges = selection.ranges.map((range) =>
+        EditorSelection.range(clamp(range.anchor), clamp(range.head)),
+      );
+      const main = Math.max(
+        0,
+        Math.min(Math.trunc(selection.main), ranges.length - 1),
+      );
+      return state.update({
+        selection: EditorSelection.create(ranges, main),
+      }).state;
+    } catch {
+      return state;
+    }
   }
 
   private createState(

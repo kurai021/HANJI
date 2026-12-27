@@ -112,7 +112,7 @@ export function spellcheckExtension(options: SpellcheckOptions) {
         } catch (error) {
           if (this.destroyed || generation !== this.generation) return;
           console.error(
-            `[MDWriter spellcheck] Failed to check ${candidates.length} words (${options.language}).`,
+            `[HANJI spellcheck] Failed to check ${candidates.length} words (${options.language}).`,
             error,
           );
           misspelledRanges.set(this.view, []);

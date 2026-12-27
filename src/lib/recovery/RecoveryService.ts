@@ -2,6 +2,7 @@ import type { Platform } from '../platform';
 import {
   DocumentManager,
   type DocumentId,
+  type DocumentSelection,
   type ExternalFileStatus,
   type RestoreDocumentInput,
 } from '../documents';
@@ -22,6 +23,7 @@ interface RecoveryDocument {
   scrollTop: number;
   scrollLeft: number;
   externalStatus: ExternalFileStatus;
+  selection?: DocumentSelection;
 }
 
 interface RecoverySnapshot {
@@ -40,7 +42,9 @@ export class RecoveryService {
   private readonly debounceMs: number;
   private readonly onError?: (error: unknown) => void;
   private pendingManager: DocumentManager | null = null;
+  private pendingRevision = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private writeChain: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly platform: Platform,
@@ -52,6 +56,7 @@ export class RecoveryService {
 
   schedule(manager: DocumentManager): void {
     this.pendingManager = manager;
+    this.pendingRevision += 1;
     if (this.timer) return;
 
     this.timer = setTimeout(() => {
@@ -68,9 +73,22 @@ export class RecoveryService {
 
     const manager = this.pendingManager;
     if (!manager) return;
+    const revision = this.pendingRevision;
     this.pendingManager = null;
 
-    await this.platform.writeJson(RECOVERY_STORAGE_KEY, this.capture(manager));
+    const snapshot = this.capture(manager);
+    try {
+      await this.enqueueWrite(() =>
+        this.platform.writeJson(RECOVERY_STORAGE_KEY, snapshot),
+      );
+    } catch (error) {
+      // Keep the snapshot pending so a later close attempt cannot silently
+      // succeed without persisting it. A newer schedule/discard wins instead.
+      if (this.pendingRevision === revision) {
+        this.pendingManager = manager;
+      }
+      throw error;
+    }
   }
 
   async restore(manager: DocumentManager): Promise<boolean> {
@@ -108,31 +126,75 @@ export class RecoveryService {
 
   async clear(): Promise<void> {
     this.pendingManager = null;
+    this.pendingRevision += 1;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    await this.platform.writeJson(RECOVERY_STORAGE_KEY, null);
+    await this.enqueueWrite(() =>
+      this.platform.writeJson(RECOVERY_STORAGE_KEY, null),
+    );
   }
 
-  private capture(manager: DocumentManager): RecoverySnapshot {
+  async discardDocuments(
+    manager: DocumentManager,
+    documentIds: readonly DocumentId[],
+  ): Promise<void> {
+    this.pendingManager = null;
+    this.pendingRevision += 1;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    const snapshot = this.capture(manager, new Set(documentIds));
+    await this.enqueueWrite(() =>
+      this.platform.writeJson(RECOVERY_STORAGE_KEY, snapshot),
+    );
+  }
+
+  private enqueueWrite(write: () => Promise<void>): Promise<void> {
+    const result = this.writeChain.then(write, write);
+    this.writeChain = result.catch(() => undefined);
+    return result;
+  }
+
+  private capture(
+    manager: DocumentManager,
+    excludedIds: ReadonlySet<DocumentId> = new Set(),
+  ): RecoverySnapshot {
     const snapshot = manager.getSnapshot();
+    const activeId =
+      snapshot.activeId && !excludedIds.has(snapshot.activeId)
+        ? snapshot.activeId
+        : null;
     return {
       version: SNAPSHOT_VERSION,
       savedAt: new Date().toISOString(),
-      activeId: snapshot.activeId,
-      documents: snapshot.documents.map((document) => ({
-        id: document.id,
-        name: document.name,
-        path: document.path,
-        content: editorContent(manager.getEditorState(document.id)),
-        savedContent: manager.getSavedContent(document.id),
-        hasBom: document.hasBom,
-        lineEnding: document.lineEnding,
-        scrollTop: document.scrollTop,
-        scrollLeft: document.scrollLeft,
-        externalStatus: document.externalStatus,
-      })),
+      activeId,
+      documents: snapshot.documents
+        .filter((document) => !excludedIds.has(document.id))
+        .map((document) => {
+          const state = manager.getEditorState(document.id);
+          return {
+            id: document.id,
+            name: document.name,
+            path: document.path,
+            content: editorContent(state),
+            savedContent: manager.getSavedContent(document.id),
+            hasBom: document.hasBom,
+            lineEnding: document.lineEnding,
+            scrollTop: document.scrollTop,
+            scrollLeft: document.scrollLeft,
+            externalStatus: document.externalStatus,
+            selection: {
+              ranges: state.selection.ranges.map((range) => ({
+                anchor: range.anchor,
+                head: range.head,
+              })),
+              main: state.selection.mainIndex,
+            },
+          };
+        }),
     };
   }
 
@@ -148,13 +210,21 @@ export class RecoveryService {
       const diskMatchesSaved = disk.content === document.savedContent;
       const wasClean = document.content === document.savedContent;
 
+      if (wasClean) {
+        return {
+          ...document,
+          content: disk.content,
+          savedContent: disk.content,
+          hasBom: disk.hasBom,
+          lineEnding: disk.lineEnding,
+          externalStatus: 'present',
+        };
+      }
+
       return {
         ...document,
-        content: wasClean ? disk.content : document.content,
-        savedContent: diskMatchesSaved ? disk.content : document.savedContent,
-        hasBom: wasClean && diskMatchesSaved ? disk.hasBom : document.hasBom,
-        lineEnding:
-          wasClean && diskMatchesSaved ? disk.lineEnding : document.lineEnding,
+        content: document.content,
+        savedContent: document.savedContent,
         externalStatus: diskMatchesSaved ? 'present' : 'changed',
       };
     } catch {
@@ -172,7 +242,10 @@ function parseSnapshot(value: unknown): RecoverySnapshot | null {
   const documents: RecoveryDocument[] = [];
   for (const entry of candidate.documents) {
     if (!isRecoveryDocument(entry)) return null;
-    documents.push(entry);
+    documents.push({
+      ...entry,
+      selection: parseSelection(entry.selection, entry.content.length),
+    });
   }
 
   return {
@@ -182,6 +255,48 @@ function parseSnapshot(value: unknown): RecoverySnapshot | null {
       typeof candidate.activeId === 'string' ? candidate.activeId : null,
     documents,
   };
+}
+
+function parseSelection(
+  value: unknown,
+  contentLength: number,
+): DocumentSelection | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const candidate = value as Partial<DocumentSelection>;
+  if (!Array.isArray(candidate.ranges) || candidate.ranges.length === 0) {
+    return undefined;
+  }
+
+  const ranges = [];
+  for (const range of candidate.ranges) {
+    if (typeof range !== 'object' || range === null) return undefined;
+    const { anchor, head } = range as Partial<
+      DocumentSelection['ranges'][number]
+    >;
+    if (
+      typeof anchor !== 'number' ||
+      !Number.isInteger(anchor) ||
+      anchor < 0 ||
+      typeof head !== 'number' ||
+      !Number.isInteger(head) ||
+      head < 0
+    ) {
+      return undefined;
+    }
+    ranges.push({
+      anchor: Math.min(anchor, contentLength),
+      head: Math.min(head, contentLength),
+    });
+  }
+
+  const main =
+    typeof candidate.main === 'number' &&
+    Number.isInteger(candidate.main) &&
+    candidate.main >= 0 &&
+    candidate.main < ranges.length
+      ? candidate.main
+      : 0;
+  return { ranges, main };
 }
 
 function isRecoveryDocument(value: unknown): value is RecoveryDocument {

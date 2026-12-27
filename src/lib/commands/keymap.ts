@@ -7,13 +7,42 @@ export interface KeyBinding {
   key: string;
   context: CommandContext;
   platform?: Exclude<TargetOS, 'unknown'>;
+  excludePlatforms?: readonly Exclude<TargetOS, 'unknown'>[];
 }
 
 export interface KeymapOverride {
   command: string;
   key: string;
   context?: CommandContext;
-  platform?: Exclude<TargetOS, 'unknown'>;
+  platform?: string;
+}
+
+export type KeymapOverrideIssueReason =
+  | 'unknown-command'
+  | 'invalid-key'
+  | 'invalid-context'
+  | 'invalid-platform'
+  | 'conflict';
+
+const KEYMAP_PLATFORMS = ['linux', 'macos', 'windows'] as const;
+
+function isKeymapPlatform(
+  value: string,
+): value is Exclude<TargetOS, 'unknown'> {
+  return (KEYMAP_PLATFORMS as readonly string[]).includes(value);
+}
+
+export interface KeymapOverrideIssue {
+  index: number;
+  command: string;
+  key: string;
+  reason: KeymapOverrideIssueReason;
+  message: string;
+}
+
+export interface KeymapResolution {
+  bindings: KeyBinding[];
+  issues: KeymapOverrideIssue[];
 }
 
 interface ParsedKeybinding {
@@ -103,6 +132,15 @@ export function eventMatchesKeybinding(
   );
 }
 
+export function isBindingAvailableOn(
+  binding: KeyBinding,
+  targetOS: TargetOS,
+): boolean {
+  if (binding.platform && binding.platform !== targetOS) return false;
+  if (targetOS === 'unknown') return true;
+  return !binding.excludePlatforms?.includes(targetOS);
+}
+
 export function resolveKeybinding(
   event: KeyboardEvent,
   bindings: readonly KeyBinding[],
@@ -113,7 +151,7 @@ export function resolveKeybinding(
 
   const candidates = bindings.filter(
     (binding) =>
-      (!binding.platform || binding.platform === targetOS) &&
+      isBindingAvailableOn(binding, targetOS) &&
       eventMatchesKeybinding(event, binding.key, targetOS),
   );
 
@@ -183,38 +221,177 @@ export function formatKeybinding(binding: string, targetOS: TargetOS): string {
   return [...parts.map(formatPart), formatPart(mainKey)].join('+');
 }
 
-export function applyKeymapOverrides(
+export function resolveKeymapOverrides(
   bindings: readonly KeyBinding[],
   overrides: readonly KeymapOverride[],
   isKnownCommand: (command: string) => boolean = () => false,
-): KeyBinding[] {
+  targetOS: TargetOS = detectTargetOS(),
+): KeymapResolution {
   let result = [...bindings];
+  const issues: KeymapOverrideIssue[] = [];
 
-  for (const override of overrides) {
-    if (!isKnownCommand(override.command)) continue;
-    if (!parseKeybinding(override.key, 'linux')) continue;
+  const sameKey = (
+    left: KeyBinding,
+    right: KeyBinding,
+    platform: TargetOS,
+  ): boolean => {
+    const leftParsed = parseKeybinding(left.key, platform);
+    const rightParsed = parseKeybinding(right.key, platform);
+    if (!leftParsed || !rightParsed) return false;
+    return (
+      leftParsed.key === rightParsed.key &&
+      leftParsed.ctrl === rightParsed.ctrl &&
+      leftParsed.meta === rightParsed.meta &&
+      leftParsed.alt === rightParsed.alt &&
+      leftParsed.shift === rightParsed.shift
+    );
+  };
+  const report = (
+    index: number,
+    override: KeymapOverride,
+    reason: KeymapOverrideIssueReason,
+    message: string,
+  ): void => {
+    issues.push({
+      index,
+      command: override.command,
+      key: override.key,
+      reason,
+      message,
+    });
+  };
+
+  for (const [index, override] of overrides.entries()) {
+    if (!isKnownCommand(override.command)) {
+      report(
+        index,
+        override,
+        'unknown-command',
+        `Unknown command: ${override.command}`,
+      );
+      continue;
+    }
+
+    const requestedPlatform = override.platform;
+    if (
+      requestedPlatform !== undefined &&
+      !isKeymapPlatform(requestedPlatform)
+    ) {
+      report(
+        index,
+        override,
+        'invalid-platform',
+        `Invalid platform for ${override.command}: ${requestedPlatform}`,
+      );
+      continue;
+    }
+
+    const parsed = parseKeybinding(override.key, targetOS);
+    if (!parsed) {
+      report(
+        index,
+        override,
+        'invalid-key',
+        `Invalid keybinding: ${override.key}`,
+      );
+      continue;
+    }
 
     const existing = result.find(
       (binding) => binding.command === override.command,
     );
     const context = override.context ?? existing?.context ?? 'window';
-    if (!COMMAND_CONTEXTS.includes(context)) continue;
+    if (!COMMAND_CONTEXTS.includes(context)) {
+      report(
+        index,
+        override,
+        'invalid-context',
+        `Invalid context for ${override.command}: ${String(context)}`,
+      );
+      continue;
+    }
 
-    result = result.filter(
-      (binding) =>
-        !(
-          binding.command === override.command &&
-          binding.context === context &&
-          (!override.platform || binding.platform === override.platform)
+    const platformsToCheck: TargetOS[] = requestedPlatform
+      ? [requestedPlatform]
+      : ['linux', 'macos', 'windows', 'unknown'];
+    const conflict = platformsToCheck
+      .map((platform) =>
+        result.find(
+          (binding) =>
+            binding.command !== override.command &&
+            binding.context === context &&
+            isBindingAvailableOn(binding, platform) &&
+            sameKey(
+              binding,
+              {
+                command: override.command,
+                key: override.key,
+                context,
+                platform: requestedPlatform,
+              },
+              platform,
+            ),
         ),
-    );
+      )
+      .find((binding) => binding !== undefined);
+
+    if (conflict) {
+      report(
+        index,
+        override,
+        'conflict',
+        `${override.key} is already assigned to ${conflict.command} in ${context} context`,
+      );
+      continue;
+    }
+
+    if (requestedPlatform) {
+      const platform = requestedPlatform;
+      result = result
+        .filter(
+          (binding) =>
+            !(
+              binding.command === override.command &&
+              binding.context === context &&
+              binding.platform === platform
+            ),
+        )
+        .map((binding) => {
+          if (
+            binding.command !== override.command ||
+            binding.context !== context ||
+            binding.platform
+          ) {
+            return binding;
+          }
+          const excluded = new Set(binding.excludePlatforms ?? []);
+          excluded.add(platform);
+          return { ...binding, excludePlatforms: [...excluded] };
+        });
+    } else {
+      result = result.filter(
+        (binding) =>
+          !(
+            binding.command === override.command && binding.context === context
+          ),
+      );
+    }
+
     result.push({
       command: override.command,
       key: override.key,
       context,
-      platform: override.platform,
+      platform: requestedPlatform,
     });
   }
 
-  return result;
+  return { bindings: result, issues };
+}
+
+export function applyKeymapOverrides(
+  bindings: readonly KeyBinding[],
+  overrides: readonly KeymapOverride[],
+  isKnownCommand: (command: string) => boolean = () => false,
+): KeyBinding[] {
+  return resolveKeymapOverrides(bindings, overrides, isKnownCommand).bindings;
 }

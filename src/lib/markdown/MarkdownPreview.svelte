@@ -133,11 +133,12 @@
     const target = event.target;
     if (!(target instanceof Element)) return;
     const link = target.closest('a');
-    const href = link?.getAttribute('href');
-    if (!href || href.startsWith('#')) return;
+    if (!link) return;
+    const href = link.getAttribute('href');
+    if (href?.startsWith('#')) return;
 
-    if (/^(?:https?:|mailto:)/i.test(href)) {
-      event.preventDefault();
+    event.preventDefault();
+    if (href && /^(?:https?:|mailto:)/i.test(href)) {
       onExternalLink?.(href);
     }
   }

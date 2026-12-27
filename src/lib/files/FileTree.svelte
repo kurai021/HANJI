@@ -142,6 +142,18 @@
   }
 
   function onTreeKeydown(event: KeyboardEvent): void {
+    if (
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLTextAreaElement
+    ) {
+      return;
+    }
+    const modifier = event.ctrlKey || event.metaKey;
+    if (modifier && event.key.toLowerCase() === 'n') {
+      event.preventDefault();
+      beginNew(event.shiftKey ? 'newFolder' : 'newFile');
+      return;
+    }
     if (event.key === 'F2') {
       event.preventDefault();
       beginRename();
@@ -178,7 +190,9 @@
   }
 </script>
 
-<div class="file-tree" aria-label="File explorer">
+<!-- Shortcut delegation stays on interactive descendants (tree items and controls). -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="file-tree" aria-label="File explorer" onkeydown={onTreeKeydown}>
   <div class="tree-header">
     <button type="button" class="root-button" onclick={onopenfolder}>
       {tree.root ? baseName(tree.root) : 'Open folder'}
@@ -260,7 +274,7 @@
       </div>
     {/if}
 
-    <div class="tree-scroll" role="tree" tabindex="0" onkeydown={onTreeKeydown}>
+    <div class="tree-scroll" role="tree" tabindex="0">
       {#each tree.entries[tree.root] ?? [] as entry (entry.path)}
         {@render treeNode(entry, 0)}
       {:else}

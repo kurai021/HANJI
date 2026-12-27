@@ -5,8 +5,10 @@ import {
   readFile,
   readDir,
   rename,
+  stat,
   watch,
   writeFile,
+  type FileInfo,
 } from '@tauri-apps/plugin-fs';
 import {
   isPermissionGranted,
@@ -55,7 +57,13 @@ class TauriWindowController implements WindowController {
     return this.currentWindow.close();
   }
 
-  onCloseRequested(handler: () => void | Promise<void>): Promise<() => void> {
+  exit(): Promise<void> {
+    return invoke('exit_app');
+  }
+
+  onCloseRequested(
+    handler: () => boolean | void | Promise<boolean | void>,
+  ): Promise<() => void> {
     return this.currentWindow.onCloseRequested(async (event) => {
       event.preventDefault();
       if (this.closeRequested) return;
@@ -63,7 +71,11 @@ class TauriWindowController implements WindowController {
       this.closeRequested = true;
 
       try {
-        await handler();
+        const allowed = await handler();
+        if (allowed === false) {
+          this.closeRequested = false;
+          return;
+        }
         await invoke('exit_app');
       } catch (error) {
         this.closeRequested = false;
@@ -77,6 +89,7 @@ export class TauriPlatform implements Platform {
   readonly kind = 'tauri' as const;
   readonly window: WindowController = new TauriWindowController();
   private readonly store = new LazyStore('settings.json', { autoSave: false });
+  private storeWriteChain: Promise<void> = Promise.resolve();
 
   async openFileDialog(
     filters: FileDialogFilter[] = [],
@@ -112,7 +125,12 @@ export class TauriPlatform implements Platform {
   }
 
   async readTextFile(path: string): Promise<TextFileContent> {
-    return decodeTextFile(path, await readFile(path));
+    const bytes = await readFile(path);
+    const info = await stat(path).catch(() => null);
+    return {
+      ...decodeTextFile(path, bytes),
+      ...(info ? { version: fileVersion(info) } : {}),
+    };
   }
 
   async readFile(path: string): Promise<Uint8Array> {
@@ -124,18 +142,12 @@ export class TauriPlatform implements Platform {
   }
 
   async onOpenFiles(handler: (paths: string[]) => void): Promise<() => void> {
-    const unlisten = await listen<string[]>('mdwriter://open-files', (event) =>
+    // The native window handler emits this event for CLI/single-instance and
+    // drag-and-drop paths. Do not also subscribe to Tauri's drag-drop event:
+    // both arrive for the same drop and would open the same file twice.
+    return listen<string[]>('mdwriter://open-files', (event) =>
       handler(event.payload),
     );
-    const unlistenDrop = await getCurrentWindow().onDragDropEvent((event) => {
-      if (event.payload.type === 'drop') {
-        handler(event.payload.paths);
-      }
-    });
-    return () => {
-      unlisten();
-      unlistenDrop();
-    };
   }
 
   takeInitialFiles(): Promise<string[]> {
@@ -216,7 +228,20 @@ export class TauriPlatform implements Platform {
 
   async writeJson<T>(key: string, value: T): Promise<void> {
     await this.store.set(key, value);
-    await this.store.save();
+    const write = this.storeWriteChain.then(
+      () => this.persistStore(),
+      () => this.persistStore(),
+    );
+    this.storeWriteChain = write.catch(() => undefined);
+    await write;
+  }
+
+  private async persistStore(): Promise<void> {
+    const entries = await this.store.entries();
+    await invoke('save_store_atomic', {
+      fileName: 'settings.json',
+      contents: JSON.stringify(Object.fromEntries(entries), null, 2),
+    });
   }
 
   async watch(
@@ -232,6 +257,16 @@ export class TauriPlatform implements Platform {
   private async allowDocumentDirectory(path: string): Promise<void> {
     await invoke('allow_document_directory', { path });
   }
+}
+
+function fileVersion(info: FileInfo): string {
+  return [
+    info.dev ?? 'dev',
+    info.ino ?? 'ino',
+    info.size,
+    info.mtime?.getTime() ?? 'mtime',
+    info.birthtime?.getTime() ?? 'birthtime',
+  ].join(':');
 }
 
 function compareEntries(left: DirectoryEntry, right: DirectoryEntry): number {

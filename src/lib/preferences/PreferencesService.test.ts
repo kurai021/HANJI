@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MemoryPlatform } from '../platform';
 import { DEFAULT_PREFERENCES } from './Preferences';
 import { parsePreferences, PreferencesService } from './PreferencesService';
@@ -28,6 +28,27 @@ describe('PreferencesService', () => {
     });
   });
 
+  it('keeps a failed update pending for a later flush', async () => {
+    const platform = new MemoryPlatform();
+    const service = new PreferencesService(platform);
+    await service.ready;
+    await service.update({ theme: 'dark' });
+
+    const originalWriteJson = platform.writeJson.bind(platform);
+    let fail = true;
+    vi.spyOn(platform, 'writeJson').mockImplementation(async (key, value) => {
+      if (fail) throw new Error('preferences storage failed');
+      await originalWriteJson(key, value);
+    });
+
+    await expect(service.flush()).rejects.toThrow('preferences storage failed');
+    fail = false;
+    await expect(service.flush()).resolves.toBeUndefined();
+
+    const stored = await platform.readJson<{ theme?: string }>('preferences');
+    expect(stored?.theme).toBe('dark');
+  });
+
   it('validates and clamps malformed stored values', () => {
     expect(
       parsePreferences({
@@ -46,6 +67,39 @@ describe('PreferencesService', () => {
       syntaxColors: true,
       keymapOverrides: [{ command: 'y', key: 'Mod+Y' }],
     });
+  });
+
+  it('preserves invalid platform strings for resolver diagnostics', () => {
+    const override = {
+      command: 'palette.show',
+      key: 'Mod+Shift+P',
+      platform: 'freebsd',
+    };
+    expect(
+      parsePreferences({ keymapOverrides: [override] }).keymapOverrides,
+    ).toEqual([override]);
+  });
+
+  it('ignores keymap overrides with non-string platform values', () => {
+    expect(
+      parsePreferences({
+        keymapOverrides: [
+          { command: 'palette.show', key: 'Mod+Shift+P', platform: 42 },
+        ],
+      }).keymapOverrides,
+    ).toEqual([]);
+  });
+
+  it('uses the canonical 14px editor font fallback', () => {
+    expect(parsePreferences({}).fontSize).toBe(14);
+    expect(parsePreferences({ fontSize: Number.NaN }).fontSize).toBe(14);
+  });
+
+  it('enables scroll synchronization by default and accepts an override', () => {
+    expect(parsePreferences({}).scrollSyncEnabled).toBe(true);
+    expect(
+      parsePreferences({ scrollSyncEnabled: false }).scrollSyncEnabled,
+    ).toBe(false);
   });
 
   it('keeps experimental spellchecking disabled unless explicitly enabled', () => {

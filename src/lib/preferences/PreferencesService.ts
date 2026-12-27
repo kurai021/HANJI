@@ -13,6 +13,7 @@ export class PreferencesService implements Readable<Preferences> {
   private readonly store = writable<Preferences>(DEFAULT_PREFERENCES);
   private state: Preferences = DEFAULT_PREFERENCES;
   private pending: Preferences | null = null;
+  private pendingRevision = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   readonly ready: Promise<void>;
 
@@ -30,6 +31,7 @@ export class PreferencesService implements Readable<Preferences> {
     await this.ready;
     this.setState(applyExclusiveModes(this.state, patch));
     this.pending = this.state;
+    this.pendingRevision += 1;
 
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
@@ -45,8 +47,16 @@ export class PreferencesService implements Readable<Preferences> {
     }
     const state = this.pending;
     if (!state) return;
+    const revision = this.pendingRevision;
     this.pending = null;
-    await this.platform.writeJson(STORAGE_KEY, state);
+    try {
+      await this.platform.writeJson(STORAGE_KEY, state);
+    } catch (error) {
+      if (this.pendingRevision === revision) {
+        this.pending = state;
+      }
+      throw error;
+    }
   }
 
   private async load(): Promise<void> {
@@ -71,10 +81,11 @@ export function parsePreferences(value: unknown): Preferences {
   return normalizeWritingModes({
     layout: candidate.layout === 'editor' ? 'editor' : 'split',
     splitRatio: clamp(candidate.splitRatio, 0.2, 0.8, 0.5),
+    scrollSyncEnabled: candidate.scrollSyncEnabled !== false,
     zenMode: candidate.zenMode === true,
     focusMode: candidate.focusMode === true,
     typewriterMode: candidate.typewriterMode === true,
-    fontSize: clamp(candidate.fontSize, 10, 32, 16),
+    fontSize: clamp(candidate.fontSize, 10, 32, 14),
     editorFont: isEditorFont(candidate.editorFont)
       ? candidate.editorFont
       : 'commit-mono',
@@ -135,7 +146,9 @@ function isKeymapOverride(
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.command === 'string' && typeof candidate.key === 'string'
+    typeof candidate.command === 'string' &&
+    typeof candidate.key === 'string' &&
+    (candidate.platform === undefined || typeof candidate.platform === 'string')
   );
 }
 

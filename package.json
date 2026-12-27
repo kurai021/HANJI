@@ -1,6 +1,6 @@
 {
   "name": "hanji",
-  "version": "26.12.0",
+  "version": "26.12.2",
   "private": true,
   "description": "A local, keyboard-first, source-first Markdown editor",
   "type": "module",
@@ -20,7 +20,8 @@
     "test:watch": "vitest",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "predev": "node scripts/prepare-fonts.mjs && node scripts/prepare-brand-assets.mjs",
-    "prebuild": "node scripts/prepare-fonts.mjs && node scripts/prepare-brand-assets.mjs"
+    "prebuild": "npm run check:version && node scripts/prepare-fonts.mjs && node scripts/prepare-brand-assets.mjs",
+    "check:version": "node scripts/check-version.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",

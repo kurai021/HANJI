@@ -1,4 +1,4 @@
-# ADR 0004: Linux architectures, packaging, and verification
+# ADR 0005: Linux architectures, packaging, and verification
 
 - Status: Accepted
 - Date: 2026-12-17
@@ -24,7 +24,10 @@ compatibility with Debian, Ubuntu, Fedora, or ARM64 systems.
 
 - Use an older supported baseline that provides WebKitGTK 4.1, with Ubuntu
   22.04 and Debian 12 as the initial candidates.
-- Pin the exact CI images and toolchain when the build pipeline is added.
+- The release workflow now uses `ubuntu-22.04` / `ubuntu-22.04-arm` with
+  `dtolnay/rust-toolchain@stable`. Pinning exact CI image digests and a Rust
+  toolchain version remains pending; until then, release builds use the moving
+  stable toolchain.
 - Avoid raising the glibc baseline accidentally by building only on a current
   rolling distribution.
 

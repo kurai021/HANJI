@@ -61,6 +61,25 @@ describe('CommandRegistry', () => {
     expect(registry.isAvailableIn('missing', 'editor')).toBe(false);
   });
 
+  it('rejects execution outside the command context', async () => {
+    const registry = new CommandRegistry();
+    const handler = vi.fn();
+    registry.register({
+      id: 'editor.format',
+      title: 'Format',
+      contexts: ['editor'],
+      handler,
+    });
+
+    await expect(
+      registry.execute('editor.format', undefined, 'window'),
+    ).rejects.toThrow('not available');
+    expect(handler).not.toHaveBeenCalled();
+
+    await registry.execute('editor.format', undefined, 'editor');
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
   it('throws for unknown commands', async () => {
     const registry = new CommandRegistry();
     await expect(registry.execute('missing')).rejects.toThrow(

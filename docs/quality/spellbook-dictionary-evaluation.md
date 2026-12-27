@@ -96,7 +96,7 @@ Conteos por ronda (apariciones marcadas):
 ## Decisión recomendada
 
 - **Español: RLA-ES general (`es`).** Es la variante con menor número de marcas en el corpus. La diferencia es pequeña, pero las variantes regionales no aportan una mejora observable que justifique fijar una de ellas para la interfaz genérica «Español».
-- **Inglés: ESDB / SCOWL `en_GB-large`.** Es el candidato con mayor cobertura en las cinco rondas y el menor número de formas marcadas. Es la mejor opción de estas tres si MDWriter busca evitar alertas sobre vocabulario legítimo de ambas convenciones inglesas.
+- **Inglés: ESDB / SCOWL `en_GB-large`.** Es el candidato con mayor cobertura en las cinco rondas y el menor número de formas marcadas. Es la mejor opción de estas tres si HANJI busca evitar alertas sobre vocabulario legítimo de ambas convenciones inglesas.
 
 Esta elección es deliberadamente una decisión de **cobertura**, no una afirmación de que `en_GB-large` tenga mayor precisión al detectar errores: al no introducir listas artificiales de typos, las pruebas no miden cuántas palabras mal escritas podría aceptar un diccionario amplio. Si en el futuro se quiere imponer un estilo ortográfico regional estricto, `en_US` o `en_GB-ise` representan alternativas más específicas.
 

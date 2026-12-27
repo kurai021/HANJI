@@ -44,17 +44,25 @@ The theme preference is `system`, `light`, or `dark`. The initial preference is 
 
 ### Light
 
-The light theme is the Washi-paper treatment. Important foundations declared in `src/app.css` include:
+The effective light theme is the final HANJI editorial-paper refinement near the end of `src/app.css`:
 
-- Canvas: `#E7E5E0`.
-- Primary text: `#242522`.
-- Secondary text: `#5B5D58`.
-- Muted text: `#686B65`.
-- Workspace and preview surfaces use warm, translucent off-white values.
-- Chrome and floating surfaces use translucent paper-like values with light-theme highlights and shadows.
-- The washi-like fiber field and faint edge decoration are implemented on the body pseudo-elements.
+| Token | Effective value |
+| --- | --- |
+| `--canvas` | `#E6E2DA` |
+| `--surface-workspace` | `var(--hanji-brand-paper)` (`#F3F0E9`) |
+| `--surface-preview` | `#F7F5F0` |
+| `--surface-chrome` | `#EAE6DE` |
+| `--surface-floating` | `#F8F6F1` |
+| `--text-primary` | `var(--hanji-brand-graphite)` (`#202326`) |
+| `--text-secondary` | `#50575A` |
+| `--text-muted` | `#686E6D` |
+| `--border-subtle` | `rgb(32 35 38 / 10%)` |
+| `--border-strong` | `rgb(32 35 38 / 18%)` |
+| `--hanji-terracotta-foreground` | `#A8573A` |
+| `--hanji-teal-foreground` | `#097986` |
+| `--hanji-sage-foreground` | `#517651` |
 
-The light theme overrides the initial workspace and preview opacity later in the stylesheet. Consult the final cascade in `src/app.css` rather than treating an earlier declaration as the computed value.
+The final light refinement disables the earlier body grain, coffee-ring, and editor/preview pseudo-element decorations in favor of flat paper surfaces. Earlier theme blocks remain in the stylesheet for cascade history, but their values are not the effective ones unless repeated by the final refinement.
 
 ### Dark
 
@@ -71,7 +79,15 @@ The dark theme is explicitly graphite-based:
 | `--text-secondary` | `#B5B5AF` |
 | `--text-muted` | `#92948F` |
 
-Dark mode disables the light paper texture and uses matte surfaces. Its accent foregrounds are adjusted for contrast; see the theme block in `src/app.css`.
+The final dark refinement at the end of `src/app.css` also sets:
+
+| Token | Effective value |
+| --- | --- |
+| `--hanji-terracotta-foreground` | `#D18A6E` |
+| `--hanji-teal-foreground` | `#55B4BD` |
+| `--hanji-sage-foreground` | `#8CBD87` |
+
+Dark mode disables the light paper treatment and uses matte graphite surfaces. Accent foregrounds are adjusted for contrast; earlier dark theme blocks are superseded by this final refinement.
 
 ## Typography
 

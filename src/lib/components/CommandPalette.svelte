@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type {
+    CommandContext,
     CommandDefinition,
     CommandRegistry,
   } from '../commands/CommandRegistry';
   import {
     formatKeybinding,
+    isBindingAvailableOn,
     type KeyBinding,
     type TargetOS,
   } from '../commands/keymap';
@@ -15,9 +17,15 @@
     registry: CommandRegistry;
     bindings: readonly KeyBinding[];
     targetOS?: TargetOS;
+    context?: CommandContext;
   }
 
-  let { registry, bindings, targetOS = 'linux' }: Props = $props();
+  let {
+    registry,
+    bindings,
+    targetOS = 'linux',
+    context = 'window',
+  }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
@@ -30,6 +38,7 @@
     registry
       .list()
       .filter((command) => command.showInPalette !== false)
+      .filter((command) => registry.isAvailableIn(command.id, context))
       .filter((command) => {
         const haystack =
           `${command.title} ${command.category ?? ''}`.toLowerCase();
@@ -59,7 +68,9 @@
 
   function shortcutFor(command: CommandDefinition): string {
     const binding = bindings.find(
-      (candidate) => candidate.command === command.id,
+      (candidate) =>
+        candidate.command === command.id &&
+        isBindingAvailableOn(candidate, targetOS),
     );
     return binding ? formatKeybinding(binding.key, targetOS) : '';
   }
@@ -71,7 +82,7 @@
     errorMessage = '';
 
     try {
-      await registry.execute(command.id);
+      await registry.execute(command.id, undefined, context);
       if (command.id !== 'palette.close') {
         await registry.execute('palette.close');
       }

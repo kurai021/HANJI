@@ -59,6 +59,15 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      - name: Verify release tag and version metadata
+        run: |
+          PACKAGE_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")
+          if [ "$GITHUB_REF_NAME" != "$PACKAGE_VERSION" ]; then
+            echo "Release tag $GITHUB_REF_NAME does not match package version $PACKAGE_VERSION"
+            exit 1
+          fi
+          npm run check:version
+
       - name: Build Linux packages
         run: npm run tauri build
 

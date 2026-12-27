@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MemoryPlatform } from '../platform';
 import { FileTreeService } from './FileTreeService';
 
@@ -89,5 +89,73 @@ describe('FileTreeService', () => {
       '/notes/a.md',
       '/notes/sub/b.md',
     ]);
+  });
+
+  it('does not follow symlinks, cycles, or paths outside the root', async () => {
+    const { service, platform } = setup();
+    const entries = {
+      '/notes': [
+        { name: 'a.md', path: '/notes/a.md', kind: 'file' as const },
+        {
+          name: 'linked',
+          path: '/notes/linked',
+          kind: 'symlink' as const,
+        },
+        {
+          name: 'loop',
+          path: '/notes/loop',
+          kind: 'directory' as const,
+        },
+        {
+          name: 'outside',
+          path: '/outside',
+          kind: 'directory' as const,
+        },
+      ],
+      '/notes/loop': [
+        {
+          name: 'again',
+          path: '/notes/loop/again',
+          kind: 'directory' as const,
+        },
+        {
+          name: 'back',
+          path: '/notes',
+          kind: 'directory' as const,
+        },
+      ],
+      '/notes/loop/again': [
+        { name: 'b.md', path: '/notes/loop/again/b.md', kind: 'file' as const },
+      ],
+      '/outside': [
+        {
+          name: 'secret.md',
+          path: '/outside/secret.md',
+          kind: 'file' as const,
+        },
+      ],
+    };
+    vi.spyOn(platform, 'readDirectory').mockImplementation(
+      async (path) => entries[path as keyof typeof entries] ?? [],
+    );
+
+    await service.openPath('/notes');
+    const files = await service.collectFiles();
+
+    expect(files.map((entry) => entry.path)).toEqual([
+      '/notes/a.md',
+      '/notes/loop/again/b.md',
+    ]);
+  });
+
+  it('stops collecting at the requested file limit', async () => {
+    const { service } = setup({
+      '/notes/a.md': 'A',
+      '/notes/b.md': 'B',
+    });
+    await service.openPath('/notes');
+
+    const files = await service.collectFiles(1);
+    expect(files).toHaveLength(1);
   });
 });

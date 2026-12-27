@@ -5,6 +5,12 @@ export interface TextFileContent {
   content: string;
   hasBom: boolean;
   lineEnding: LineEnding;
+  /**
+   * Opaque version/identity token supplied by the platform, when available.
+   * It changes when the file is replaced or rewritten, even if the decoded
+   * text happens to be identical.
+   */
+  version?: string;
 }
 
 export interface SaveTextOptions {
@@ -39,7 +45,10 @@ export interface WindowController {
   toggleMaximize(): Promise<void>;
   isMaximized(): Promise<boolean>;
   close(): Promise<void>;
-  onCloseRequested(handler: () => void | Promise<void>): Promise<() => void>;
+  exit(): Promise<void>;
+  onCloseRequested(
+    handler: () => boolean | void | Promise<boolean | void>,
+  ): Promise<() => void>;
 }
 
 /**

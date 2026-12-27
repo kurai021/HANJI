@@ -48,6 +48,100 @@ describe('CommandPalette', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it('shows the binding that applies to the current platform', () => {
+    const registry = new CommandRegistry();
+    registry.register({
+      id: 'test.run',
+      title: 'Run Fixture',
+      handler: () => undefined,
+    });
+    registry.register({
+      id: 'palette.close',
+      title: 'Close',
+      showInPalette: false,
+      handler: () => undefined,
+    });
+
+    render(CommandPalette, {
+      props: {
+        registry,
+        bindings: [
+          {
+            command: 'test.run',
+            key: 'Mod+P',
+            context: 'window',
+            excludePlatforms: ['linux'],
+          },
+          {
+            command: 'test.run',
+            key: 'Mod+Shift+P',
+            context: 'window',
+            platform: 'linux',
+          },
+        ],
+        targetOS: 'linux',
+        context: 'window',
+      },
+    });
+
+    expect(screen.getByText('Ctrl+Shift+P')).toBeTruthy();
+    expect(screen.queryByText('Ctrl+P')).toBeNull();
+  });
+
+  it('only lists commands available in the captured context', () => {
+    const registry = new CommandRegistry();
+    const windowRun = vi.fn();
+    const editorRun = vi.fn();
+    registry.register({
+      id: 'window.run',
+      title: 'Window Command',
+      handler: windowRun,
+    });
+    registry.register({
+      id: 'editor.run',
+      title: 'Editor Command',
+      contexts: ['editor'],
+      handler: editorRun,
+    });
+    registry.register({
+      id: 'palette.close',
+      title: 'Close',
+      showInPalette: false,
+      handler: () => undefined,
+    });
+
+    render(CommandPalette, {
+      props: { registry, bindings: [], context: 'window' },
+    });
+
+    expect(screen.getByText('Window Command')).toBeTruthy();
+    expect(screen.queryByText('Editor Command')).toBeNull();
+  });
+
+  it('executes visible context commands through the registry', async () => {
+    const registry = new CommandRegistry();
+    const editorRun = vi.fn();
+    registry.register({
+      id: 'editor.run',
+      title: 'Editor Command',
+      contexts: ['editor'],
+      handler: editorRun,
+    });
+    registry.register({
+      id: 'palette.close',
+      title: 'Close',
+      showInPalette: false,
+      handler: () => undefined,
+    });
+
+    render(CommandPalette, {
+      props: { registry, bindings: [], context: 'editor' },
+    });
+    await fireEvent.click(screen.getByText('Editor Command'));
+
+    await waitFor(() => expect(editorRun).toHaveBeenCalledOnce());
+  });
+
   it('closes through the palette.close command on Escape', async () => {
     const registry = new CommandRegistry();
     const close = vi.fn();

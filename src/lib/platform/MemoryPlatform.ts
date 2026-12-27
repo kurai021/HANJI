@@ -14,7 +14,9 @@ export class MemoryWindowController implements WindowController {
   minimized = false;
   maximized = false;
   closed = false;
-  private readonly closeHandlers = new Set<() => void | Promise<void>>();
+  private readonly closeHandlers = new Set<
+    () => boolean | void | Promise<boolean | void>
+  >();
 
   async minimize(): Promise<void> {
     this.minimized = true;
@@ -32,8 +34,12 @@ export class MemoryWindowController implements WindowController {
     this.closed = true;
   }
 
+  async exit(): Promise<void> {
+    this.closed = true;
+  }
+
   async onCloseRequested(
-    handler: () => void | Promise<void>,
+    handler: () => boolean | void | Promise<boolean | void>,
   ): Promise<() => void> {
     this.closeHandlers.add(handler);
     return () => this.closeHandlers.delete(handler);
@@ -41,7 +47,8 @@ export class MemoryWindowController implements WindowController {
 
   async requestClose(): Promise<void> {
     for (const handler of this.closeHandlers) {
-      await handler();
+      const result = await handler();
+      if (result === false) return;
     }
     this.closed = true;
   }
@@ -59,9 +66,13 @@ export class MemoryPlatform implements Platform {
   readonly openFileQueue: Array<string | null> = [];
   readonly saveFileQueue: Array<string | null> = [];
   readonly openFolderQueue: Array<string | null> = [];
+  readonly initialFileQueue: string[] = [];
+  private readonly openFilesHandlers = new Set<(paths: string[]) => void>();
   readonly trashed: string[] = [];
   readonly directories = new Set<string>(['/']);
   private readonly files = new Map<string, Uint8Array>();
+  private readonly revisions = new Map<string, number>();
+  private revisionCounter = 0;
   private readonly json = new Map<string, unknown>();
   private readonly watchers = new Map<
     string,
@@ -80,6 +91,7 @@ export class MemoryPlatform implements Platform {
           ? new TextEncoder().encode(content)
           : content,
       );
+      this.revisions.set(path, this.nextRevision());
       this.ensureParentDirectories(path);
     }
   }
@@ -99,7 +111,11 @@ export class MemoryPlatform implements Platform {
   async readTextFile(path: string): Promise<TextFileContent> {
     const bytes = this.files.get(path);
     if (!bytes) throw new Error(`File not found: ${path}`);
-    return decodeTextFile(path, bytes);
+    const revision = this.revisions.get(path);
+    return {
+      ...decodeTextFile(path, bytes),
+      ...(revision === undefined ? {} : { version: String(revision) }),
+    };
   }
 
   async readFile(path: string): Promise<Uint8Array> {
@@ -114,12 +130,21 @@ export class MemoryPlatform implements Platform {
 
   async grantDocumentPath(): Promise<void> {}
 
-  async onOpenFiles(): Promise<() => void> {
-    return () => undefined;
+  async onOpenFiles(handler: (paths: string[]) => void): Promise<() => void> {
+    this.openFilesHandlers.add(handler);
+    return () => {
+      this.openFilesHandlers.delete(handler);
+    };
   }
 
   async takeInitialFiles(): Promise<string[]> {
-    return [];
+    return this.initialFileQueue.splice(0);
+  }
+
+  emitOpenFiles(paths: string[]): void {
+    for (const handler of this.openFilesHandlers) {
+      handler(paths);
+    }
   }
 
   async writeTextFile(
@@ -128,6 +153,7 @@ export class MemoryPlatform implements Platform {
     options: SaveTextOptions = {},
   ): Promise<void> {
     this.files.set(path, encodeTextFile(content, options));
+    this.revisions.set(path, this.nextRevision());
     this.ensureParentDirectories(path);
   }
 
@@ -176,8 +202,11 @@ export class MemoryPlatform implements Platform {
     if (this.files.has(oldPath)) {
       const content = this.files.get(oldPath);
       if (!content) throw new Error(`File not found: ${oldPath}`);
+      const revision = this.revisions.get(oldPath);
       this.files.delete(oldPath);
+      this.revisions.delete(oldPath);
       this.files.set(newPath, content);
+      this.revisions.set(newPath, revision ?? this.nextRevision());
       this.ensureParentDirectories(newPath);
       return;
     }
@@ -217,10 +246,14 @@ export class MemoryPlatform implements Platform {
 
     this.trashed.push(path);
     this.files.delete(path);
+    this.revisions.delete(path);
     this.directories.delete(path);
 
     for (const filePath of [...this.files.keys()]) {
-      if (isPathInside(path, filePath)) this.files.delete(filePath);
+      if (isPathInside(path, filePath)) {
+        this.files.delete(filePath);
+        this.revisions.delete(filePath);
+      }
     }
     for (const directory of [...this.directories]) {
       if (isPathInside(path, directory)) this.directories.delete(directory);
@@ -280,6 +313,11 @@ export class MemoryPlatform implements Platform {
         listener({ paths });
       }
     }
+  }
+
+  private nextRevision(): number {
+    this.revisionCounter += 1;
+    return this.revisionCounter;
   }
 
   private ensureParentDirectories(path: string): void {

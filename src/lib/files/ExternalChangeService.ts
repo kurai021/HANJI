@@ -8,10 +8,13 @@ export interface ExternalChangeServiceOptions {
 
 /**
  * Watches the parent directories of open files and refreshes their external
- * status. It never reloads or overwrites editor content.
+ * status. Clean documents are reloaded from disk; dirty documents keep local
+ * content and are flagged for an explicit conflict decision before saving.
  */
 export class ExternalChangeService {
   private readonly watched = new Map<string, () => void>();
+  private readonly refreshGenerations = new Map<string, number>();
+  private nextGeneration = 0;
   private unsubscribe: (() => void) | null = null;
   private started = false;
   private reconcilePromise: Promise<void> = Promise.resolve();
@@ -31,6 +34,7 @@ export class ExternalChangeService {
 
   async stop(): Promise<void> {
     this.started = false;
+    this.refreshGenerations.clear();
     this.unsubscribe?.();
     this.unsubscribe = null;
     await this.reconcilePromise;
@@ -83,20 +87,40 @@ export class ExternalChangeService {
       if (!document.path) continue;
       const parent = parentPath(document.path);
       if (!paths.includes(document.path) && !paths.includes(parent)) continue;
-      await this.refresh(document.id, document.path);
+      const generation = ++this.nextGeneration;
+      this.refreshGenerations.set(document.id, generation);
+      await this.refresh(document.id, document.path, generation);
     }
   }
 
-  private async refresh(id: string, path: string): Promise<void> {
+  private async refresh(
+    id: string,
+    path: string,
+    generation: number,
+  ): Promise<void> {
+    if (!this.isCurrent(id, generation)) return;
     try {
       const disk = await this.platform.readTextFile(path);
+      if (!this.isCurrent(id, generation)) return;
       const savedContent = this.documents.getSavedContent(id);
-      this.documents.setExternalStatus(
-        id,
-        disk.content === savedContent ? 'present' : 'changed',
-      );
+      if (disk.content === savedContent) {
+        this.documents.setExternalStatus(id, 'present');
+      } else if (!this.documents.isDirty(id)) {
+        this.documents.replaceFromDisk(id, disk);
+      } else {
+        this.documents.setExternalStatus(id, 'changed');
+      }
     } catch {
-      this.documents.setExternalStatus(id, 'missing');
+      if (this.isCurrent(id, generation)) {
+        this.documents.setExternalStatus(id, 'missing');
+      }
     }
+  }
+
+  private isCurrent(id: string, generation: number): boolean {
+    return (
+      this.documents.getDocument(id) !== undefined &&
+      this.refreshGenerations.get(id) === generation
+    );
   }
 }

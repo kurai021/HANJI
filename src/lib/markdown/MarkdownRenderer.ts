@@ -28,6 +28,34 @@ const emoji = unwrapDefault<(md: unknown) => void>(emojiModule);
 const MERMAID_START =
   /^(?:sequenceDiagram|graph|flowchart|gantt|classDiagram|stateDiagram(?:-v2)?|erDiagram|journey|pie|gitGraph|mindmap|timeline|quadrantChart|xychart|sankey|block|packet|architecture|radar)\b/;
 
+// KaTeX positions its layout with these inline declarations. Keeping the
+// allowlist narrow blocks raw HTML from covering the application chrome.
+const ALLOWED_INLINE_STYLE_PROPERTIES = new Set([
+  'background-color',
+  'border-bottom-width',
+  'border-color',
+  'border-right-style',
+  'border-right-width',
+  'border-style',
+  'border-top-width',
+  'border-width',
+  'bottom',
+  'color',
+  'height',
+  'left',
+  'margin',
+  'margin-left',
+  'margin-right',
+  'margin-top',
+  'min-width',
+  'padding-left',
+  'position',
+  'text-shadow',
+  'top',
+  'vertical-align',
+  'width',
+]);
+
 const markdown = new MarkdownIt({
   html: true,
   linkify: true,
@@ -77,11 +105,15 @@ function highlightCode(code: string, language: string): string {
 export function renderMarkdown(source: string): string {
   const rendered = markdown.render(source);
   const withCheckboxes = replaceCheckboxTokens(rendered);
-  return DOMPurify.sanitize(withCheckboxes, {
+  const sanitized = DOMPurify.sanitize(withCheckboxes, {
     USE_PROFILES: { html: true, mathMl: true, svg: true },
     ADD_ATTR: ['data-mermaid'],
     FORBID_TAGS: [
       'script',
+      'style',
+      'link',
+      'meta',
+      'base',
       'iframe',
       'object',
       'embed',
@@ -93,6 +125,36 @@ export function renderMarkdown(source: string): string {
       'option',
     ],
   });
+  return sanitizeInlineStyles(sanitized);
+}
+
+function sanitizeInlineStyles(html: string): string {
+  const document = new DOMParser().parseFromString(html, 'text/html');
+  const styledElements = document.body.querySelectorAll<HTMLElement>('[style]');
+
+  for (const element of styledElements) {
+    const properties: string[] = [];
+    for (let index = 0; index < element.style.length; index += 1) {
+      const property = element.style.item(index);
+      if (property) properties.push(property);
+    }
+
+    for (const property of properties) {
+      const value = element.style
+        .getPropertyValue(property)
+        .trim()
+        .toLowerCase();
+      const allowed =
+        ALLOWED_INLINE_STYLE_PROPERTIES.has(property) &&
+        element.style.getPropertyPriority(property) === '' &&
+        (property !== 'position' || value === 'relative');
+      if (!allowed) element.style.removeProperty(property);
+    }
+
+    if (element.style.length === 0) element.removeAttribute('style');
+  }
+
+  return document.body.innerHTML;
 }
 
 function replaceCheckboxTokens(html: string): string {

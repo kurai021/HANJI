@@ -17,12 +17,13 @@ export interface KeymapOverride {
   command: string;
   key: string;
   context?: CommandContext;
-  platform?: 'linux' | 'macos' | 'windows';
+  platform?: string;
 }
 
 export interface Preferences {
   layout: LayoutMode;
   splitRatio: number;
+  scrollSyncEnabled: boolean;
   zenMode: boolean;
   focusMode: boolean;
   typewriterMode: boolean;
@@ -72,6 +73,7 @@ export function normalizeWritingModes(preferences: Preferences): Preferences {
 export const DEFAULT_PREFERENCES: Preferences = {
   layout: 'split',
   splitRatio: 0.5,
+  scrollSyncEnabled: true,
   zenMode: false,
   focusMode: false,
   typewriterMode: false,
