@@ -109,17 +109,40 @@ Build bundles produced:
 - `src-tauri/target/release/bundle/appimage/HANJI_26.12.1_aarch64.AppImage` (111.75 MiB)
 - `src-tauri/target/release/bundle/deb/HANJI_26.12.1_arm64.deb` (9.58 MiB)
 
+AppImage tested SHA-256: `0f5460483feb724f3ffffba57874943b704e7c1f583d1c028927257c5034d185`.
+
+## AppImage package validation
+
+- Method: the generated AppImage was launched directly with isolated temporary `HOME` and XDG directories. DOM assertions and UI actions were driven through WebKit's remote inspector; native GTK open/save dialogs were driven through Hyprland keyboard shortcuts; external file writes were performed by the shell. This exercised the packaged application, not `MemoryPlatform`.
+- Result: the Phase 1 flows below passed on Linux aarch64/Hyprland. No product source changes were needed during this package-validation pass.
+
+| Flow exercised on the AppImage                        | Observed result                                                                                                                                                                                                                           |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Startup and CLI `.md` open                            | Passed: the file supplied on the command line opened in a tab and rendered.                                                                                                                                                               |
+| R1 recovery flush failure with all documents clean    | Passed: with storage made unwritable and a pending recovery snapshot, window close was blocked and `Permiso denegado (os error 13)` was shown. After restoring permissions, retrying close succeeded and persisted the recovery snapshot. |
+| R1 preferences flush failure with all documents clean | Passed: with storage unwritable and a pending theme change, window close was blocked with the same visible error. Retrying after restoring permissions persisted the theme and exited.                                                    |
+| Dirty window-close confirmation                       | Passed: Cancel kept the window and draft; Save all wrote the file and exited; Discard and close exited and removed the dirty document from the recovery snapshot.                                                                         |
+| R2 external B → C while confirmation is open          | Passed: confirming overwrite of B was rejected after C appeared, C remained intact on disk, the dialog requested a fresh decision, and a second confirmation wrote the local version.                                                     |
+| R2 same-content identity change                       | Passed: rewriting the same external bytes while the conflict dialog was open invalidated the prior authorization through the `stat`-based identity token.                                                                                 |
+| Save As cancellation from a conflict                  | Passed: canceling the native save dialog kept the window and conflict open with a visible error.                                                                                                                                          |
+| Native Open and Save As dialogs                       | Passed: both GTK dialogs opened files/saved content successfully and the affected tabs updated.                                                                                                                                           |
+| Clean external auto-reload                            | Passed: an external write to a clean document replaced editor content without a conflict.                                                                                                                                                 |
+| Rapid external watcher updates                        | Passed: after 20 rapid writes plus a final version, the editor converged to the final version without a stale overwrite. Deterministic ordering of overlapping reads remains covered by the generated-code test below.                    |
+| Recovery after forced termination                     | Passed: `SIGKILL` followed by restart restored the dirty draft and its unsaved state.                                                                                                                                                     |
+| `.txt` by surface                                     | Passed with current documented behavior: native Open and Quick Open accept and open `.txt`; the CLI path did not open a `.txt` argument.                                                                                                  |
+
 ## Limitations and checks not yet performed
 
-- Interactive real-package validation of native open/save dialogs, CLI arguments, drag-and-drop, external conflicts, recovery after kill, close flow, printing, and `.txt` behavior by surface was not performed during Phase 1. Automated UI tests use `MemoryPlatform`, and the build confirms the capability/CSP configuration compiles and packages, but it cannot exercise native dialogs or OS file watcher events. These remain for Phase 5 manual validation and are required before release acceptance.
-- `ExternalChangeService` behavior is covered with memory-platform watcher events; real OS watcher behavior has not been exercised manually.
-- R2's TOCTOU window is mitigated, not eliminated: the current platform has no atomic compare-and-write primitive. Real-package testing of the B → C race and of `stat`-based identity changes across replacement/rename remains required. When `stat` is unavailable or returns no usable identity, only decoded content and encoding are compared.
+- The AppImage was validated on the current Linux aarch64/Hyprland environment only. The `.deb` package was built but not installed or exercised. Drag-and-drop, printing, external-browser link opening, notifications, and visual Mermaid/KaTeX rendering were not exercised in the packaged app.
+- Real OS watcher events were exercised for clean reloads and rapid writes. It was not possible to force two OS-triggered reads to complete in reverse order through the package; that deterministic overlap is covered by `ExternalChangeService.test.ts`. The AppImage pass verifies convergence to the latest version, not the internal scheduling guarantee by itself.
+- R2's TOCTOU window is mitigated, not eliminated: the current platform has no atomic compare-and-write primitive. The real-package B → C and same-content identity cases pass, but a write landing between the final pre-write read and `writeTextFile` cannot be blocked with the current API. When `stat` is unavailable or returns no usable identity, only decoded content and encoding are compared.
 - H2 handling covers raw HTML and Mermaid's sanitized SVG path; a visual check of preview/Mermaid/KaTeX rendering in the packaged app remains for Phase 5.
+- Quick Open was exercised with `.txt` and listed/opened it. Native Open also accepts `.txt`; the CLI did not open a `.txt` argument. Drag-and-drop of `.txt` remains unverified.
 - Phase 2 items remain untouched, including H5 duplicate drag-and-drop delivery, D5/D6/D7 keymap and Command Palette work, D8/D9/H7/H14 recovery items, H6 file tree, D11/D12/H16 CLI/drag-and-drop lifecycle and startup races, H15 SplitView scroll synchronization, and D14 font fallback alignment.
 - `.txt` support by surface is still inconsistent between dialogs/Quick Open and Rust CLI `markdown_paths` filtering; this is recorded for Phase 2 verification/documentation work.
 - Version metadata mismatch (`package.json` `26.12.0` vs Cargo/Tauri `26.12.1`) remains as recorded in Phase 0 and is scheduled for Phase 3 (D15).
-- Phase 1 was committed on the audit branch as `13d0346`. The R1–R3 review fixes remain uncommitted pending review; no commit was created for them and `master` was not modified.
+- Phase 1 was committed on the audit branch as `13d0346`; the R1–R3 review fixes and their tests were subsequently committed as `c0e0aca` (`fix(audit): address checkpoint review findings R1-R3`). `master` was not modified. The package-validation results above were observed after that commit; this documentation update is the only follow-up change.
 
 ## Review gate
 
-Checkpoint 1 is ready for owner review. Do not start Phase 2 until the Phase 1 results and scope are accepted.
+Phase 0 baseline checks and Phase 1 automated/package validation are complete for review. Checkpoint 1 remains pending owner acceptance; it is not self-approved. Do not start Phase 2 until the Phase 1 results and scope are accepted.
