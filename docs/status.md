@@ -1,99 +1,58 @@
-# MDWriter rewrite status
+# HANJI project status
 
-- Branch: `rewrite/source-first`
-- Status: feature-complete for the first Linux MVP candidate
-- Last verified: 2026-12-17
+- Branch represented: `master`
+- Documentation snapshot: 2026-12-26
+- Scope of this snapshot: repository and source inspection; no application code or tests were changed or executed as part of this documentation update.
 
-## Implemented
+## Product
 
-- Tauri 2 desktop shell with Svelte 5 and strict TypeScript.
-- CodeMirror 6 source-first editor with per-tab `EditorState`.
-- Per-document cursor, selection, undo history, and scroll restoration.
-- Tabs, local file tree, CRUD, trash, recents, and Quick Open.
-- Open/Save/Save As/Save All with BOM and CRLF preservation.
-- Dirty-state tracking, Save/Discard/Cancel close flow, external change
-  detection, and session recovery.
-- GFM, tables, task lists, emoji, highlighting, KaTeX math, and Mermaid.
-- Split preview with adjustable/keyboard-resizable proportions and
-  editor-only mode.
-- Zen, Focus, and Typewriter modes over the same editor state, with exclusive
-  activation and a status-bar mode indicator (including a discreet Zen badge).
-- Central command registry, command palette, conventional keymaps, validated
-  keymap overrides, and F1 help.
-- Active-document search and replacement through CodeMirror's search panel:
-  case-sensitive, whole-word, regular-expression, next/previous, replace one,
-  and replace all; replacements remain part of the normal undo history.
-- Independent, persistent typography selectors for Commit Mono, Recursive Mono, IBM Plex Mono, DM Mono, Literata, and Source Serif 4; font files and licenses are bundled locally for offline use.
-- Light/dark/system theme with a visible selector, `Ctrl+Shift+L` toggle,
-  themed CodeMirror/dialog/preview surfaces, and configurable editor font size.
-- Graphite / Milk Glass material system: subtle ambient background, translucent
-  chrome, deep floating surfaces, monochrome syntax, and a 98.5%-opaque
-  workspace.
-- Self-contained HTML export with embedded local images and offline math
-  fonts.
-- Print/Save as PDF through the system print flow.
-- AppImage and `.deb` bundle configuration for x86_64 and ARM64.
-- GitHub Actions matrix for both Linux architectures.
+HANJI is a local, keyboard-first, source-first Markdown editor. Markdown remains the canonical document content; preview and export are derived from it. The product name and current tagline are documented in [ADR 0004](decisions/0004-hanji-product-identity-and-visual-direction.md).
 
-## Deferred or not in the first release
+## Current implementation outline
 
-- Official Vim profile. The integration spike passed and the architecture is
-  ready, but Neovim/LazyVim compatibility is not promised.
-- DOCX export.
-- Direct, headless-browser-backed PDF export.
-- Email OAuth and publishing integrations.
-- macOS and Windows packages.
-- Flatpak, Snap, RPM, and AUR packages.
-- Folder-wide full-text search.
-- Graphical keymap editor.
+The current repository describes and composes these capabilities:
 
-## Verification
+- Tauri 2 desktop application with Svelte 5, TypeScript, CodeMirror 6, and Rust.
+- Source-first Markdown editing with a live reading preview.
+- Multiple document tabs, local file tree, recent files, and Quick Open.
+- Command registry, command palette, contextual keymaps, and help surface.
+- Split and editor-only layouts; Zen, Focus, and Typewriter presentation preferences.
+- Configurable editor and reading typography.
+- System, light, and dark themes, plus selectable theme transitions.
+- Markdown preview support for GFM-related content, tables, task lists, emoji, syntax highlighting, math, and Mermaid.
+- Document safety features described in the acceptance and architecture documentation, including dirty-state handling, external-change awareness, and recovery.
+- Self-contained HTML export and system Print / Save as PDF.
+- Optional spellchecking and personal dictionary support.
+- Linux-first packaging intent for x86_64 and ARM64 / aarch64.
 
-Current automated checks:
+This is an implementation overview, not a fresh end-to-end verification. For exact behavior, consult the source, tests, and dated QA records.
 
-- `npm run typecheck`
-- `npm run lint`
-- `npm test`
-- `cargo test --manifest-path src-tauri/Cargo.toml`
-- `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings`
-- `npm run tauri build` for the host architecture
+## Current visual system
 
-Dated evidence-backed test sessions are indexed in [QA history](quality/qa/README.md).
+The current application no longer matches the older “Graphite / Milk Glass” description found in previous status notes.
 
-At the time of this status update, 135 frontend tests and 2 Rust tests pass.
-Local ARM64 `AppImage` and `.deb` artifacts were generated on Arch Linux ARM.
-Native smoke tests were run against the release build and the AppImage under
-Hyprland/Wayland: direct file open, recursive folder browsing, nested relative
-image export, external file-change detection, recents/scope restoration after
-restart, and theme shortcut persistence. CI is configured to build and upload
-both x86_64 and ARM64 artifacts on Ubuntu 22.04 runners.
+- Light theme: warm Washi-paper surfaces, a subtle fiber field, restrained edge decoration, and translucent light chrome.
+- Dark theme: matte graphite surfaces.
+- Brand primitives: Graphite, Paper, Terracotta, Stone, Teal, and Sage.
+- UI typography: Inter.
+- Editor typography options: Commit Mono, Recursive Mono, IBM Plex Mono, and DM Mono.
+- Reading typography options: Literata, Source Serif 4, and Alegreya.
 
-Browser-based UX checks additionally cover light/dark surfaces, long-list
-keyboard scrolling, mode exclusivity, the Zen indicator, and Typewriter
-centering during continuous typing, wrapped lines, manual scrolling, and tab
-switches.
+The detailed, source-linked reference is in [the design system](design/README.md).
 
-## Native permission notes
+## Architecture and quality references
 
-- Dialog-granted filesystem scopes are persisted with
-  `tauri-plugin-persisted-scope`, so recents and recovery still work after a
-  restart.
-- Opening a file grants non-recursive access to its parent directory for
-  watching and sibling assets. Images referenced by Markdown are authorized
-  individually and must resolve inside the document directory.
-- Folder selection is recursive so lazy tree expansion and Quick Open can
-  traverse the selected folder.
-- The native capability set includes the filesystem commands used by the
-  platform adapter; a regression test prevents dropping write access again.
+- [Architecture decisions](decisions/README.md)
+- [Quality contracts and QA evidence](quality/README.md)
+- [Implementation roadmap](roadmap.md)
+- [Agent instructions](../AGENTS.md)
 
-## Release caveats
+## Verification status
 
-- The full WebKitGTK matrix still requires packaged-application testing on the
-  documented Ubuntu, Debian, Fedora, and Arch versions. Wayland and X11 must be
-  exercised separately.
-- PDF quality has not been signed off against a corpus of real user documents.
-  The current command intentionally uses the system print flow.
-- HTML export embeds local images and fails explicitly if an image cannot be
-  embedded.
-- Recovery snapshots are stored in the application data store, not in user
-  document folders.
+This documentation update did not run `npm run typecheck`, `npm run lint`, `npm test`, Rust tests, Clippy, or a Tauri package build. It must not be interpreted as a new verification result.
+
+Historical test sessions and their exact outcomes remain in [QA history](quality/qa/README.md). Use those records only for the commit and environment they identify. Re-run the relevant checks before making a current release-readiness claim.
+
+## Maintenance note
+
+Keep this file as a concise, current snapshot. Do not use it as the source of truth for implementation details. Update it after inspecting `master`; never modify source behavior merely to make this summary accurate.
