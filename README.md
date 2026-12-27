@@ -65,13 +65,12 @@ npm run tauri build
 
 ## Documentation
 
-- [Project status](docs/status.md)
+- [Documentation index](docs/README.md)
+- [Current project status](docs/status.md)
 - [Implementation roadmap](docs/roadmap.md)
-- [Architecture decisions](docs/decisions/)
-- [Acceptance criteria](docs/quality/acceptance-criteria.md)
-- [Keymap contract](docs/quality/keymap-contract.md)
-- [Writing-mode contract](docs/quality/writing-modes.md)
-- [PDF and print evaluation](docs/quality/pdf-evaluation.md)
+- [Architecture decisions](docs/decisions/README.md)
+- [Design system](docs/design/README.md)
+- [Quality contracts and QA history](docs/quality/README.md)
 
 The original MDWriter application is preserved in Git under the `legacy-nwjs-18.09.1` tag.
 
