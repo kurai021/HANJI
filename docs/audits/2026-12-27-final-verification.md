@@ -10,8 +10,8 @@
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `HANJI_26.12.1_aarch64.AppImage` | `b3dd2e5810b062b7b4bddba043d75836d83bf8181ed669d4b78c86d2889f46c2` |
-| `HANJI_26.12.1_arm64.deb` | `e98a35f79054ee7149a781627e547a160500895d9ba98628038a96e4dd4a9abc` |
+| `HANJI_26.12.2_aarch64.AppImage` | `07c5846e5dc9071afd600cbfcda1e6b23cacb2ad7db3a37ce64a61267c15e9a7` |
+| `HANJI_26.12.2_arm64.deb` | `d82c6d02ebc5157048abf2a0d4f1ddc809da389ff2b838607b90dbbc2c2aa731` |
 
 The build was produced after the Phase 3 version/metadata changes. Rebuilding
 changes artifact hashes, so these values are specific to this final
@@ -22,7 +22,7 @@ verification build.
 | Check | Observed result |
 |---|---|
 | `npm ci` | Passed: 339 packages installed, 0 vulnerabilities. |
-| `npm run check:version` | Passed: all version sources equal `26.12.1`. |
+| `npm run check:version` | Passed: all version sources equal `26.12.2`. |
 | `npm run typecheck` | Passed with pre-existing warnings: 0 errors, 50 Svelte warnings in 7 files. |
 | `npm run lint` | Passed: ESLint and Prettier. |
 | `npm test` | Passed: 42 test files, 264 tests. |
@@ -45,7 +45,7 @@ driven through Hyprland keyboard shortcuts.
 
 | Flow | Result |
 |---|---|
-| Startup, CLI, and runtime version | Passed: `.md` argument opened; `.txt` argument was ignored; About showed runtime version `26.12.1`. |
+| Startup, CLI, and runtime version | Passed: `.md` argument opened; `.txt` argument was ignored; About showed runtime version `26.12.2`. |
 | Save All and atomic settings | Passed: editor Save All used `Mod+Alt+Shift+S`; `settings.json` remained valid with `recents` and `recovery`; recovery content matched saved content. |
 | Single-instance CLI | Passed: a second invocation opened `b.md` in the existing window, focused it, and added both paths to recents without a duplicate tab. |
 | Clean external reload | Passed: external writes to a clean document updated the editor and ended at the latest version after 20 rapid writes plus a final write. |
@@ -103,7 +103,7 @@ These are documented constraints, not hidden failures:
 - Writing-mode documentation is mutually exclusive; HelpDialog remains
   GFM-only and separate from Command Palette.
 - Platform documentation distinguishes `.txt` support by surface.
-- Version metadata and the release check agree on `26.12.1`.
+- Version metadata and the release check agree on `26.12.2`.
 - The audit plan, status, README, and checkpoint documents now reflect the
   executed phases and this final verification record.
 - Persistent `mdwriter` identifiers and internal event names remain intact.

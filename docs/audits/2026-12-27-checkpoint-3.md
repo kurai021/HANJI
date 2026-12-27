@@ -47,8 +47,8 @@
 
 ### D15 — version metadata and runtime display
 
-- Confirmed through local tags and GitHub Releases that `26.12.1` is the active release (`gh release list` marks it Latest; tag exists).
-- Aligned `package.json` and `package-lock.json` from `26.12.0` to `26.12.1`; Cargo/Tauri/Cargo.lock already matched.
+- Confirmed the preceding release metadata through local tags and GitHub Releases; the branch now targets `26.12.2`.
+- Aligned `package.json` and `package-lock.json` from `26.12.0` to `26.12.2`; Cargo/Tauri/Cargo.lock already matched.
 - Added `scripts/check-version.mjs` as `npm run check:version`, covering npm, Cargo, Tauri, and lockfile metadata. `prebuild` runs it before packaging.
 - Added a release workflow check that rejects a tag different from `package.json` before building packages.
 - `AboutDialog` now uses a neutral `unknown` fallback instead of a hardcoded release.
@@ -65,8 +65,8 @@
 
 | Check | Result | Notes |
 |---|---|---|
-| `npm run check:version` | Passed | All version sources equal `26.12.1`. |
-| Release tag/version check logic | Passed locally | `26.12.1` accepted; `26.12` rejected against canonical `26.12.1`. No tag was pushed. |
+| `npm run check:version` | Passed | All version sources equal `26.12.2`. |
+| Release tag/version check logic | Passed locally | `26.12.2` accepted; `26.12` rejected against canonical `26.12.2`. No tag was pushed. |
 | `npm run typecheck` | Passed with pre-existing warnings | 0 errors; 50 Svelte warnings across 7 files. |
 | `npm run lint` | Passed | ESLint and Prettier checks passed. |
 | `npm test` | Passed | 42 test files, 264 tests passed after the final file-tree shortcut regression test was added. |
@@ -76,7 +76,7 @@
 | `npm run tauri build` | Passed | AppImage and `.deb` built with the version check active. |
 | `git diff --check` | Passed | No whitespace errors. |
 
-Final verification AppImage SHA-256: `b3dd2e5810b062b7b4bddba043d75836d83bf8181ed669d4b78c86d2889f46c2`. Final `.deb` SHA-256: `e98a35f79054ee7149a781627e547a160500895d9ba98628038a96e4dd4a9abc`.
+Final verification AppImage SHA-256: `07c5846e5dc9071afd600cbfcda1e6b23cacb2ad7db3a37ce64a61267c15e9a7`. Final `.deb` SHA-256: `d82c6d02ebc5157048abf2a0d4f1ddc809da389ff2b838607b90dbbc2c2aa731`.
 
 ## Limitations retained for final validation
 

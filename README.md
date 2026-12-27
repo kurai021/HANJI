@@ -28,7 +28,7 @@ HANJI currently targets Linux, with packages for:
 - x86_64
 - ARM64 / aarch64
 
-Current release: **26.12.1**. `package.json` is the canonical version source;
+Current release: **26.12.2**. `package.json` is the canonical version source;
 `npm run check:version` verifies npm, Cargo, Tauri, and lockfile metadata.
 
 The application is built with Tauri 2, Svelte 5, CodeMirror 6, and TypeScript.
@@ -68,8 +68,8 @@ npm run tauri build
 ```
 
 The prebuild step verifies version metadata before packaging. Release tags must
-match the canonical version exactly (for example, tag `26.12.1` for version
-`26.12.1`).
+match the canonical version exactly (for example, tag `26.12.2` for version
+`26.12.2`).
 
 ## Documentation
 

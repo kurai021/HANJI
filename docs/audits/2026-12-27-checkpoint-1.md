@@ -106,8 +106,8 @@ New test coverage includes:
 
 Build bundles produced:
 
-- `src-tauri/target/release/bundle/appimage/HANJI_26.12.1_aarch64.AppImage` (111.75 MiB)
-- `src-tauri/target/release/bundle/deb/HANJI_26.12.1_arm64.deb` (9.58 MiB)
+- `src-tauri/target/release/bundle/appimage/HANJI_26.12.2_aarch64.AppImage` (111.75 MiB)
+- `src-tauri/target/release/bundle/deb/HANJI_26.12.2_arm64.deb` (9.58 MiB)
 
 AppImage tested SHA-256: `0f5460483feb724f3ffffba57874943b704e7c1f583d1c028927257c5034d185`.
 
@@ -140,7 +140,7 @@ AppImage tested SHA-256: `0f5460483feb724f3ffffba57874943b704e7c1f583d1c02892725
 - Quick Open was exercised with `.txt` and listed/opened it. Native Open also accepts `.txt`; the CLI did not open a `.txt` argument. Drag-and-drop of `.txt` remains unverified.
 - Phase 2 items remain untouched, including H5 duplicate drag-and-drop delivery, D5/D6/D7 keymap and Command Palette work, D8/D9/H7/H14 recovery items, H6 file tree, D11/D12/H16 CLI/drag-and-drop lifecycle and startup races, H15 SplitView scroll synchronization, and D14 font fallback alignment.
 - `.txt` support by surface is still inconsistent between dialogs/Quick Open and Rust CLI `markdown_paths` filtering; this is recorded for Phase 2 verification/documentation work.
-- Version metadata mismatch (`package.json` `26.12.0` vs Cargo/Tauri `26.12.1`) remains as recorded in Phase 0 and is scheduled for Phase 3 (D15).
+- Version metadata mismatch (`package.json` `26.12.0` vs Cargo/Tauri `26.12.2`) remains as recorded in Phase 0 and is scheduled for Phase 3 (D15).
 - Phase 1 was committed on the audit branch as `13d0346`; the R1–R3 review fixes and their tests were subsequently committed as `c0e0aca` (`fix(audit): address checkpoint review findings R1-R3`). `master` was not modified. The package-validation results above were observed after that commit; this documentation update is the only follow-up change.
 
 ## Review gate

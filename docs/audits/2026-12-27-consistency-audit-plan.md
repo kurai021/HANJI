@@ -99,7 +99,7 @@ The following are observations from static inspection and existing tests, not ye
 | D12 | `onOpenFiles` listeners and initial-file consumption are tied to `DocumentEditor` mounting. | Possible lost events when no editor is mounted or during a race with recovery. | Potential medium. | Test startup with no documents, CLI/drag-and-drop, and concurrent recovery. | If confirmed, own reception at application level with queuing and visible errors. |
 | D13 | In `PersonalDictionaryService`, a rejected write leaves `writeQueue` rejected for subsequent operations. | Later operations fail until restart; directly demonstrable with a unit test. | Medium, confirmed. | Test a failed write followed by another dictionary operation. | Recover the queue after each error and isolate failures per operation. |
 | D14 | Default editor font size is 14 px, but `parsePreferences()` and editor CSS fall back to 16 px. | Missing or corrupt preferences can yield 16 px instead of the canonical value. | Low, confirmed. | Test parsing with missing, invalid, and boundary values; inspect editor CSS fallback. | Align all fallbacks to 14 px without changing typography or adding a preference. |
-| D15 | `package.json` reports `26.12.0`; `Cargo.toml` and `tauri.conf.json` report `26.12.1`; `AboutDialog` hardcodes `26.12.1` as a fallback. | Displayed and packaged versions can diverge. | Low/medium, confirmed metadata issue. | Verify the current release tag and artifacts; inspect all version consumers. | Confirm whether `26.12.1` is the active release, align metadata, and establish a single source of truth. |
+| D15 | `package.json` reports `26.12.0`; `Cargo.toml` and `tauri.conf.json` report `26.12.2`; `AboutDialog` hardcodes `26.12.2` as a fallback. | Displayed and packaged versions can diverge. | Low/medium, confirmed metadata issue. | Verify the current release tag and artifacts; inspect all version consumers. | Confirm whether `26.12.2` is the active release, align metadata, and establish a single source of truth. |
 
 ### 3.1. Additional hypotheses requiring validation
 
@@ -193,10 +193,10 @@ HANJI uses `YY.MM` with optional `.patch`.
 
 Plan:
 
-1. Verify whether `26.12.1` is the active release through tags and published artifacts.
-2. If it is, align `package.json`, `Cargo.toml`, `tauri.conf.json`, and any dependent metadata (including the lockfile if applicable) to `26.12.1`.
+1. Verify whether `26.12.2` is the active release through tags and published artifacts.
+2. If it is, align `package.json`, `Cargo.toml`, `tauri.conf.json`, and any dependent metadata (including the lockfile if applicable) to `26.12.2`.
 3. Use a single canonical version declaration (proposed: `package.json`) and a verification/sync script that checks Cargo and Tauri before packaging/release. Do not manually update divergent copies without control.
-4. `AboutDialog` shows the runtime application version; remove the hardcoded `26.12.1` fallback or replace it with a neutral state.
+4. `AboutDialog` shows the runtime application version; remove the hardcoded `26.12.2` fallback or replace it with a neutral state.
 5. Verify in the release pipeline that packaged version, release tag, and displayed version match. Development builds use the canonical version unless the owner approves an explicit pre-release policy.
 
 Do not change the Tauri identifier as part of this work.

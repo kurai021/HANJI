@@ -30,7 +30,7 @@ This is an implementation overview, not a release-readiness claim. For exact beh
 
 ## Versioning
 
-- Canonical version: `26.12.1`, declared in `package.json`.
+- Canonical version: `26.12.2`, declared in `package.json`.
 - `npm run check:version` verifies `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and the `hanji` entry in `src-tauri/Cargo.lock`.
 - The release workflow rejects a tag that does not equal the canonical package version.
 - `AboutDialog` reads the runtime version and uses a neutral fallback if it is unavailable.
@@ -62,7 +62,7 @@ The detailed, source-linked reference is the [Design system](design/README.md); 
 Checks run during Phase 5 final verification on the current branch:
 
 - `npm ci`: passed with 0 vulnerabilities.
-- `npm run check:version`: passed; all version metadata equals `26.12.1`.
+- `npm run check:version`: passed; all version metadata equals `26.12.2`.
 - `npm run typecheck`: passed with 0 errors and 50 pre-existing Svelte warnings across 7 files.
 - `npm run lint`: passed.
 - `npm test`: 42 test files, 264 tests passed.

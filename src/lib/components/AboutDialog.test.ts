@@ -18,11 +18,11 @@ afterEach(() => {
 
 describe('AboutDialog', () => {
   it('shows the runtime application version', async () => {
-    mocks.getVersion.mockResolvedValue('26.12.1');
+    mocks.getVersion.mockResolvedValue('26.12.2');
     render(AboutDialog, { props: { onclose: vi.fn() } });
 
     await waitFor(() =>
-      expect(screen.getByText('Version 26.12.1')).toBeTruthy(),
+      expect(screen.getByText('Version 26.12.2')).toBeTruthy(),
     );
   });
 
@@ -33,6 +33,6 @@ describe('AboutDialog', () => {
     await waitFor(() =>
       expect(screen.getByText('Version unknown')).toBeTruthy(),
     );
-    expect(screen.queryByText('Version 26.12.1')).toBeNull();
+    expect(screen.queryByText('Version 26.12.2')).toBeNull();
   });
 });
