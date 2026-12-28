@@ -1,0 +1,128 @@
+---
+import { ArrowRight, CornerDownLeft } from "lucide-astro";
+---
+
+<section class="mt-14 border-t border-line pt-6 sm:mt-20" aria-labelledby="try-markdown-title" data-markdown-demo>
+  <div class="grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,5fr)] md:items-start lg:gap-16">
+    <div>
+      <p class="eyebrow">A small taste of Markdown</p>
+      <h2 id="try-markdown-title" class="mt-3 font-serif text-2xl tracking-[-0.025em] sm:text-3xl">Write it. See it.</h2>
+      <p class="mt-3 max-w-sm text-pretty text-sm/6 text-muted">A little web demo, not the HANJI app. Type a thought or choose an example to watch it take shape.</p>
+      <div class="mt-5 flex flex-wrap gap-2" aria-label="Markdown examples">
+        <button class="min-h-11 rounded-full border border-line px-4 text-xs font-medium transition-all duration-150 ease-key hover:-translate-y-px hover:border-clay aria-pressed:border-clay aria-pressed:bg-paper-2 aria-pressed:text-clay" type="button" data-example="heading" aria-pressed="true">Heading</button>
+        <button class="min-h-11 rounded-full border border-line px-4 text-xs font-medium transition-all duration-150 ease-key hover:-translate-y-px hover:border-clay aria-pressed:border-clay aria-pressed:bg-paper-2 aria-pressed:text-clay" type="button" data-example="emphasis" aria-pressed="false">Emphasis</button>
+        <button class="min-h-11 rounded-full border border-line px-4 text-xs font-medium transition-all duration-150 ease-key hover:-translate-y-px hover:border-clay aria-pressed:border-clay aria-pressed:bg-paper-2 aria-pressed:text-clay" type="button" data-example="list" aria-pressed="false">List</button>
+      </div>
+    </div>
+
+    <div class="grid overflow-hidden rounded-md border border-line bg-paper-2 sm:grid-cols-2">
+      <div class="relative flex min-h-48 flex-col border-b border-line sm:min-h-60 sm:border-r sm:border-b-0">
+        <label class="border-b border-line px-5 py-3 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted uppercase" for="markdown-input">Your words</label>
+        <textarea class="min-h-0 w-full flex-1 resize-none border-0 bg-transparent p-5 font-mono text-sm/7 text-ink caret-clay outline-offset-[-3px]" id="markdown-input" rows="3" spellcheck="false" autocapitalize="sentences" aria-describedby="markdown-demo-note"># A thought worth keeping.</textarea>
+        <span class="pointer-events-none absolute right-4 bottom-4 hidden text-muted sm:block" aria-hidden="true"><CornerDownLeft size={16} strokeWidth={1.4} /></span>
+      </div>
+      <div class="flex min-h-48 flex-col sm:min-h-60">
+        <p class="border-b border-line px-5 py-3 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted uppercase">In print</p>
+        <div class="flex flex-1 items-center px-5 py-6" aria-live="polite" aria-atomic="true">
+          <div class="max-w-full animate-demo-in font-serif text-2xl/9 tracking-[-0.025em] wrap-break-word" data-markdown-output>
+            <h3 class="font-normal">A thought worth keeping.</h3>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p id="markdown-demo-note" class="mt-4 flex items-center gap-2 text-xs/5 text-muted"><ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" /> Three simple Markdown forms to try, with touch-friendly examples.</p>
+</section>
+
+<script>
+  type Example = "heading" | "emphasis" | "list";
+
+  const examples: Record<Example, string> = {
+    heading: "# A thought worth keeping.",
+    emphasis: "Some ideas arrive quietly, **then stay with you.**",
+    list: "- Find the right words\n- Give them room\n- Keep the thought",
+  };
+
+  const demo = document.querySelector<HTMLElement>("[data-markdown-demo]");
+  const input = demo?.querySelector<HTMLTextAreaElement>("#markdown-input");
+  const output = demo?.querySelector<HTMLElement>("[data-markdown-output]");
+  const buttons = demo?.querySelectorAll<HTMLButtonElement>("[data-example]");
+
+  function createText(value: string): Text {
+    return document.createTextNode(value);
+  }
+
+  function appendEmphasis(parent: HTMLElement, value: string): void {
+    const parts = value.split(/(\*\*[^*]+\*\*)/);
+    for (const part of parts) {
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+        const strong = document.createElement("strong");
+        strong.className = "font-semibold";
+        strong.append(createText(part.slice(2, -2)));
+        parent.append(strong);
+      } else {
+        parent.append(createText(part));
+      }
+    }
+  }
+
+  function renderMarkdown(): void {
+    if (!input || !output) return;
+    const lines = input.value.split("\n").slice(0, 6);
+    const listItems = lines.filter((line) => line.startsWith("- "));
+    const isList = lines.length > 0 && listItems.length === lines.length;
+    const fragment = document.createDocumentFragment();
+
+    if (isList) {
+      const list = document.createElement("ul");
+      list.className = "list-disc space-y-1 pl-5 text-xl/8";
+      for (const item of listItems) {
+        const entry = document.createElement("li");
+        appendEmphasis(entry, item.slice(2));
+        list.append(entry);
+      }
+      fragment.append(list);
+    } else {
+      for (const line of lines) {
+        if (line.startsWith("# ")) {
+          const heading = document.createElement("h3");
+          heading.className = "font-normal";
+          appendEmphasis(heading, line.slice(2));
+          fragment.append(heading);
+        } else if (line.startsWith("## ")) {
+          const heading = document.createElement("h3");
+          heading.className = "text-xl/8 font-normal";
+          appendEmphasis(heading, line.slice(3));
+          fragment.append(heading);
+        } else {
+          const paragraph = document.createElement("p");
+          paragraph.className = "text-xl/8";
+          appendEmphasis(paragraph, line);
+          fragment.append(paragraph);
+        }
+      }
+    }
+
+    output.replaceChildren(fragment);
+    output.classList.remove("animate-demo-in");
+    void output.offsetWidth;
+    output.classList.add("animate-demo-in");
+  }
+
+  buttons?.forEach((button) => {
+    button.addEventListener("click", () => {
+      const example = button.dataset.example as Example;
+      if (!input || !(example in examples)) return;
+      input.value = examples[example];
+      buttons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+      renderMarkdown();
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+  });
+
+  input?.addEventListener("input", () => {
+    buttons?.forEach((button) => button.setAttribute("aria-pressed", "false"));
+    renderMarkdown();
+  });
+</script>

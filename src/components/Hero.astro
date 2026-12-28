@@ -1,0 +1,45 @@
+---
+import { ArrowUpRight } from "lucide-astro";
+import { asset } from "../utils/path";
+import MarkdownDemo from "./MarkdownDemo.astro";
+---
+
+<section class="site-container pt-16 pb-24 sm:pt-24 sm:pb-32 lg:pt-32 lg:pb-40" aria-labelledby="hero-title">
+  <div class="max-w-6xl">
+    <p class="eyebrow"><span class="h-px w-7 bg-clay" aria-hidden="true"></span> A local, source-first Markdown editor</p>
+    <h1 id="hero-title" class="mt-8 font-serif text-[clamp(3.25rem,8.2vw,7.5rem)] leading-[0.98] tracking-[-0.05em]">
+      <span class="block">Made for people</span>
+      <span class="block">who <span class="font-sans text-[0.78em] text-clay">♥</span> to write.</span>
+    </h1>
+  </div>
+
+  <div class="mt-10 grid gap-8 border-t border-line pt-7 md:grid-cols-12 md:gap-6 lg:mt-14 lg:pt-9">
+    <p class="max-w-xl text-pretty text-lg/8 text-muted md:col-span-7 lg:col-span-6 lg:text-xl/9">A considered place for your words. Write in Markdown, watch your work take shape, and keep every document close.</p>
+    <div class="md:col-span-5 md:col-start-8 lg:col-span-4 lg:col-start-9">
+      <a class="group inline-flex min-h-13 items-center justify-center gap-6 rounded-xs bg-ink px-5 py-3.5 text-sm font-semibold text-paper transition-transform duration-150 ease-key hover:-translate-y-0.5 active:translate-y-0" href="https://github.com/kurai021/HANJI/releases/latest">
+        Download for Linux <ArrowUpRight size={17} strokeWidth={1.8} aria-hidden="true" />
+      </a>
+      <p class="mt-4 text-sm/6 text-muted">Free and open source · x86_64 and ARM64</p>
+    </div>
+  </div>
+
+  <figure class="relative mt-16 sm:mt-20 lg:mt-24">
+    <div class="mb-4 flex items-end justify-between gap-4">
+      <p class="eyebrow">The writing space</p>
+      <p class="text-right text-xs tracking-[0.08em] text-muted uppercase">Washi · Source + preview</p>
+    </div>
+    <div class="relative">
+      <p class="mb-3 text-xs/5 text-muted sm:hidden" id="hero-view-help">Swipe sideways to explore the full interface.</p>
+      <div class="overflow-x-auto rounded-sm border border-line shadow-app focus-visible:outline-offset-2 sm:overflow-hidden" tabindex="0" role="region" aria-label="HANJI interface; scroll horizontally on small screens" aria-describedby="hero-view-help">
+        <img class="aspect-[1230/1030] w-[1107px] max-w-none sm:w-full" src={asset("/images/app/writing-space-light.webp")} alt="HANJI in its light Washi theme, with a writing journal in Markdown beside its live preview" width="1230" height="1030" fetchpriority="high" />
+      </div>
+      <img class="pointer-events-none absolute -bottom-16 left-2 w-16 sm:right-2 sm:left-auto sm:-bottom-10 sm:w-20 lg:-right-4 lg:-bottom-8 lg:w-24" src={asset("/brand/hanji_happy.png")} alt="" width="1024" height="1024" aria-hidden="true" />
+    </div>
+    <figcaption class="flex flex-col gap-1 pt-5 pl-20 text-sm/6 text-muted sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:pl-0 sm:pr-24 lg:pr-28">
+      <span class="text-ink">Words on one side. A clear view on the other.</span>
+      <span class="text-xs">Your Markdown always remains the source.</span>
+    </figcaption>
+  </figure>
+
+  <MarkdownDemo />
+</section>

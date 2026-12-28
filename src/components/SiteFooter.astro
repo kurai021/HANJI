@@ -1,0 +1,15 @@
+---
+import { asset } from "../utils/path";
+---
+
+<footer class="site-container flex flex-col gap-6 border-t border-line py-8 sm:flex-row sm:items-center sm:justify-between">
+  <a class="inline-flex w-fit items-center rounded-xs" href="#top" aria-label="Back to top">
+    <img class="h-auto w-24 dark:invert" src={asset("/brand/logotipo_grafito.svg")} alt="HANJI" width="96" height="32" />
+  </a>
+  <p class="font-serif text-lg text-muted">Made for people who <span class="text-clay">♥</span> to write.</p>
+  <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
+    <a class="rounded-xs py-2 transition-colors duration-150 hover:text-clay" href="https://github.com/kurai021/HANJI">GitHub</a>
+    <a class="rounded-xs py-2 transition-colors duration-150 hover:text-clay" href="https://github.com/kurai021/HANJI/blob/master/LICENSE">License</a>
+    <span>© 2026 HANJI</span>
+  </div>
+</footer>

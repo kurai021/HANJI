@@ -1,0 +1,139 @@
+---
+import { ArrowDown, ArrowUpRight, CornerDownLeft, Play, RotateCcw } from "lucide-astro";
+import { asset } from "../utils/path";
+import AppCrop from "./AppCrop.astro";
+---
+
+<section class="site-container py-24 sm:py-32 lg:py-40" id="keyboard" aria-labelledby="keyboard-title" data-keyboard-demo>
+  <div class="grid gap-8 md:grid-cols-12 lg:gap-12">
+    <div class="md:col-span-7">
+      <p class="eyebrow">02 — Keyboard first</p>
+      <h2 id="keyboard-title" class="mt-6 max-w-3xl text-balance font-serif text-[clamp(3rem,6.2vw,5.75rem)] leading-[1.02] tracking-[-0.045em]">Stay with the thought.<br /><em class="font-normal text-teal">Leave the mouse.</em></h2>
+    </div>
+    <div class="max-w-md self-end md:col-span-5">
+      <p class="text-pretty text-lg/8 text-muted">Quick Open finds a document without breaking your rhythm. Type a few letters, press Enter, and carry on writing.</p>
+    </div>
+  </div>
+
+  <div class="mt-14 grid gap-12 sm:mt-20 lg:grid-cols-12 lg:items-center lg:gap-12">
+    <figure class="min-w-0 lg:order-2 lg:col-span-8">
+      <div class="relative overflow-hidden rounded-sm border border-line bg-paper-2 shadow-app">
+        <div data-keyboard-frame="0">
+          <AppCrop src="/images/app/quick-open.webp" alt="Quick Open in HANJI, listing a writing journal, a chapter and reading notes" x={280} y={103} width={670} height={282} aspectRatio="680/410" eager />
+        </div>
+        <div class="hidden" data-keyboard-frame="1" aria-hidden="true">
+          <AppCrop src="/images/app/quick-open-query.webp" alt="Quick Open filtered by the word chapter, with chapter-one.md selected" x={280} y={103} width={670} height={230} aspectRatio="680/410" eager />
+        </div>
+        <div class="hidden" data-keyboard-frame="2" aria-hidden="true">
+          <AppCrop src="/images/app/quick-open-result.webp" alt="Chapter One open in HANJI after choosing it in Quick Open" x={280} y={103} width={476} height={310} aspectRatio="680/410" eager />
+        </div>
+      </div>
+      <figcaption class="mt-4 flex items-start justify-between gap-6 text-sm/6 text-muted">
+        <span>Real HANJI views, replayed one step at a time.</span>
+        <a class="inline-flex shrink-0 items-center gap-2 rounded-xs text-xs text-muted underline decoration-line underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-clay" href="#details">See the writing tools <ArrowUpRight size={14} strokeWidth={1.5} aria-hidden="true" /></a>
+      </figcaption>
+    </figure>
+
+    <div class="lg:order-1 lg:col-span-4">
+      <ol class="relative space-y-7 border-l border-line pl-7" aria-label="Quick Open steps">
+        <li data-keyboard-step="0" class="-ml-px border-l border-clay pl-6 transition-colors duration-150">
+          <p class="font-mono text-xs text-clay">01 — OPEN</p>
+          <div class="mt-2 flex flex-wrap items-center gap-2"><kbd class="rounded-xs border border-line bg-key px-3 py-2 font-mono text-sm shadow-key">Ctrl</kbd><span class="text-muted" aria-hidden="true">+</span><kbd class="rounded-xs border border-line bg-key px-3 py-2 font-mono text-sm shadow-key">P</kbd></div>
+          <p class="mt-3 text-sm/6 text-muted">Bring up Quick Open.</p>
+        </li>
+        <li data-keyboard-step="1" class="-ml-px border-l border-transparent pl-6 transition-colors duration-150">
+          <p class="font-mono text-xs text-clay">02 — FIND</p>
+          <p class="mt-2 font-mono text-lg">chapter<span class="text-clay">_</span></p>
+          <p class="mt-3 text-sm/6 text-muted">A few letters are enough.</p>
+        </li>
+        <li data-keyboard-step="2" class="-ml-px border-l border-transparent pl-6 transition-colors duration-150">
+          <p class="font-mono text-xs text-clay">03 — RETURN</p>
+          <kbd class="mt-2 inline-flex items-center gap-2 rounded-xs border border-line bg-key px-3 py-2 font-mono text-sm shadow-key">Enter <CornerDownLeft size={15} strokeWidth={1.5} aria-hidden="true" /></kbd>
+          <p class="mt-3 text-sm/6 text-muted">The chapter is ready for you.</p>
+        </li>
+      </ol>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <button class="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm transition-colors duration-150 hover:border-clay hover:text-clay" type="button" data-keyboard-play>
+          <Play size={15} strokeWidth={1.6} aria-hidden="true" /><span data-play-label>Play the sequence</span>
+        </button>
+        <button class="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm transition-colors duration-150 hover:border-clay hover:text-clay" type="button" data-keyboard-next>
+          <span data-next-label>Next step</span><ArrowDown size={15} strokeWidth={1.6} aria-hidden="true" />
+        </button>
+      </div>
+      <p class="mt-4 text-xs/5 text-muted" data-keyboard-status aria-live="polite">Three steps from a thought to its document.</p>
+    </div>
+  </div>
+
+  <div class="mt-14 flex items-center justify-between gap-6 border-t border-line pt-8 sm:mt-20">
+    <p class="max-w-md font-serif text-2xl/8 tracking-[-0.025em] sm:text-3xl/10">A command palette, conventional shortcuts, and room to make the keymap yours.</p>
+    <img class="w-16 shrink-0 sm:w-24 lg:w-28" src={asset("/brand/hanji_thinking.png")} alt="" width="1024" height="1024" loading="lazy" aria-hidden="true" />
+  </div>
+</section>
+
+<script>
+  const demo = document.querySelector<HTMLElement>("[data-keyboard-demo]");
+  const frames = demo?.querySelectorAll<HTMLElement>("[data-keyboard-frame]");
+  const steps = demo?.querySelectorAll<HTMLElement>("[data-keyboard-step]");
+  const play = demo?.querySelector<HTMLButtonElement>("[data-keyboard-play]");
+  const next = demo?.querySelector<HTMLButtonElement>("[data-keyboard-next]");
+  const playLabel = demo?.querySelector<HTMLElement>("[data-play-label]");
+  const nextLabel = demo?.querySelector<HTMLElement>("[data-next-label]");
+  const status = demo?.querySelector<HTMLElement>("[data-keyboard-status]");
+  const descriptions = [
+    "Step 1 of 3: Ctrl+P opens Quick Open.",
+    "Step 2 of 3: typing chapter selects chapter-one.md.",
+    "Step 3 of 3: Enter opens Chapter One. Replay is available.",
+  ];
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let step = 0;
+  let timer: number | undefined;
+
+  function setStep(index: number): void {
+    step = index;
+    frames?.forEach((frame, frameIndex) => {
+      frame.classList.toggle("hidden", frameIndex !== index);
+      frame.setAttribute("aria-hidden", String(frameIndex !== index));
+    });
+    steps?.forEach((item, itemIndex) => {
+      item.classList.toggle("border-clay", itemIndex <= index);
+      item.classList.toggle("border-transparent", itemIndex > index);
+    });
+    if (status) status.textContent = descriptions[index] ?? descriptions[0];
+    if (playLabel) playLabel.textContent = index === 2 ? "Replay the sequence" : "Play the sequence";
+    if (nextLabel) nextLabel.textContent = index === 2 ? "Replay" : "Next step";
+  }
+
+  function stop(): void {
+    window.clearTimeout(timer);
+    timer = undefined;
+  }
+
+  function playSequence(): void {
+    stop();
+    if (step === 2) setStep(0);
+    if (motion.matches) {
+      setStep(2);
+      return;
+    }
+    setStep((step + 1) % 3);
+    timer = window.setTimeout(() => {
+      setStep(2);
+      timer = undefined;
+    }, 1500);
+  }
+
+  demo?.querySelectorAll<HTMLImageElement>("[data-keyboard-frame] img").forEach((image) => {
+    void image.decode().catch(() => {});
+  });
+
+  play?.addEventListener("click", playSequence);
+  next?.addEventListener("click", () => {
+    stop();
+    setStep((step + 1) % 3);
+  });
+  motion.addEventListener("change", stop);
+  demo?.addEventListener("focusout", (event) => {
+    if (event.relatedTarget instanceof Node && !demo.contains(event.relatedTarget)) stop();
+  });
+  setStep(0);
+</script>

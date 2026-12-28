@@ -2,3 +2,10 @@ node_modules/
 dist/
 .astro/
 .DS_Store
+
+# The desktop application lives on the master branch.
+src-tauri/
+
+# Local design-review captures, not website assets.
+reports/
+.playwright-cli/

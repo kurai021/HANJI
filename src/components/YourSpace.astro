@@ -1,0 +1,84 @@
+---
+import { ArrowUpRight } from "lucide-astro";
+import { asset } from "../utils/path";
+import AppCrop from "./AppCrop.astro";
+import ZoomableAppImage from "./ZoomableAppImage.astro";
+---
+
+<section class="site-container py-24 sm:py-32 lg:py-40" id="your-space" aria-labelledby="your-space-title">
+  <div class="grid gap-8 md:grid-cols-12 lg:gap-12">
+    <div class="md:col-span-8">
+      <p class="eyebrow">04 — Your space, your words</p>
+      <h2 id="your-space-title" class="mt-6 max-w-4xl text-balance font-serif text-[clamp(3rem,6.2vw,5.75rem)] leading-[1.02] tracking-[-0.045em]">Settle in.<br /><em class="font-normal text-clay">Make it yours.</em></h2>
+    </div>
+    <div class="max-w-sm self-end md:col-span-4">
+      <p class="text-pretty text-lg/8 text-muted">Choose the atmosphere and the voice of the page. Then bring your files back to what matters: the next sentence.</p>
+    </div>
+  </div>
+
+  <div class="mt-14 grid gap-14 sm:mt-20 lg:grid-cols-12 lg:items-start lg:gap-10">
+    <figure class="min-w-0 lg:col-span-7">
+      <div class="mb-4 flex items-center gap-4">
+        <span class="font-mono text-xs text-clay">01</span>
+        <h3 class="text-sm font-medium">A voice for reading and writing</h3>
+        <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
+      </div>
+      <ZoomableAppImage
+        src="/images/app/typography-light.webp"
+        alt="HANJI's Typography preferences, with independent editor and preview font choices including Commit Mono, Literata and Source Serif 4"
+        label="Typography preferences"
+        crop={{ x: 248, y: 244, width: 735, height: 543 }}
+      />
+      <figcaption class="mt-4 text-sm/6 text-muted">Independent editor and reading typefaces, bundled with the app. Your choices stay with you.</figcaption>
+    </figure>
+
+    <figure class="min-w-0 lg:col-span-5 lg:pt-20">
+      <div class="mb-4 flex items-center gap-4">
+        <span class="font-mono text-xs text-teal">02</span>
+        <h3 class="text-sm font-medium">Washi or Graphite</h3>
+        <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
+      </div>
+      <ZoomableAppImage
+        src="/images/app/appearance-dark.webp"
+        alt="HANJI's Appearance preferences in Graphite, with dark theme selected and a simple theme transition"
+        label="Appearance preferences"
+        crop={{ x: 248, y: 244, width: 735, height: 543 }}
+      />
+      <figcaption class="mt-4 text-sm/6 text-muted">A light, paper-like space or a matte graphite one. System, light, or dark.</figcaption>
+    </figure>
+  </div>
+
+  <div class="mt-20 grid gap-12 border-t border-line pt-14 sm:mt-28 sm:pt-20 lg:grid-cols-12 lg:items-center lg:gap-16">
+    <div class="order-2 lg:order-1 lg:col-span-5">
+      <p class="eyebrow">Local documents, no lock-in</p>
+      <h3 class="mt-5 font-serif text-4xl/11 tracking-[-0.035em] sm:text-5xl/13">Your words remain files.<br /><em class="font-normal text-teal">Yours to keep.</em></h3>
+      <p class="mt-6 max-w-md text-pretty text-lg/8 text-muted">Open a folder, write in plain Markdown, and keep your work where you can find it. HANJI is free and open source.</p>
+    </div>
+    <figure class="order-1 min-w-0 lg:order-2 lg:col-span-7">
+      <AppCrop
+        class="rounded-sm border border-line bg-paper shadow-app"
+        src="/images/app/local-files.webp"
+        alt="HANJI's local file tree with a documents folder containing a journal, a chapter and reading notes"
+        x={0} y={93} width={273} height={184}
+        aspectRatio="273/190"
+        eager
+      />
+      <figcaption class="mt-4 text-sm/6 text-muted">Your local folder, with ordinary Markdown documents inside.</figcaption>
+    </figure>
+  </div>
+
+  <div class="relative mt-20 border-t border-line pt-16 text-center sm:mt-28 sm:pt-20">
+    <img class="mx-auto w-24 sm:w-28" src={asset("/brand/hanji_ashamed.png")} alt="" width="1024" height="1024" loading="lazy" aria-hidden="true" />
+    <p class="mt-5 font-serif text-xl text-clay italic">Made for people who ♥ to write.</p>
+    <h3 class="mx-auto mt-6 max-w-3xl text-balance font-serif text-[clamp(3rem,6.2vw,5.75rem)] leading-[1.02] tracking-[-0.045em]">A little more room<br /><em class="font-normal text-clay">for your words.</em></h3>
+    <div class="mt-9 flex flex-col items-center">
+      <a class="group inline-flex min-h-13 items-center justify-center gap-6 rounded-xs bg-ink px-5 py-3.5 text-sm font-semibold text-paper transition-transform duration-150 ease-key hover:-translate-y-0.5 active:translate-y-0" href="https://github.com/kurai021/HANJI/releases/latest">
+        Download for Linux <ArrowUpRight size={17} strokeWidth={1.8} aria-hidden="true" />
+      </a>
+      <p class="mt-4 text-sm/6 text-muted">Free and open source · AppImage and .deb · x86_64 and ARM64</p>
+      <a class="mt-5 inline-flex items-center gap-2 rounded-xs text-sm text-muted underline decoration-line underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-clay" href="https://github.com/kurai021/HANJI">
+        Explore the project on GitHub <ArrowUpRight size={14} strokeWidth={1.6} aria-hidden="true" />
+      </a>
+    </div>
+  </div>
+</section>

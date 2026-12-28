@@ -1,0 +1,69 @@
+---
+import { Expand, X } from "lucide-astro";
+import { asset } from "../utils/path";
+
+interface Props {
+  src: string;
+  alt: string;
+  label: string;
+  class?: string;
+  crop?: { x: number; y: number; width: number; height: number };
+}
+
+const { src, alt, label, class: className = "", crop } = Astro.props;
+const imageStyle = crop
+  ? `left:${(-crop.x / crop.width) * 100}%;top:${(-crop.y / crop.height) * 100}%;width:${(1230 / crop.width) * 100}%;max-width:none;`
+  : undefined;
+---
+
+<app-image-viewer class={`block ${className}`}>
+  <div class="group relative">
+    <button class="block min-h-11 w-full cursor-zoom-in overflow-hidden rounded-sm border border-line bg-paper text-left shadow-app" type="button" data-zoom-open aria-label={`Enlarge: ${label}`} aria-expanded="false">
+      <div class="relative" style={crop ? `aspect-ratio:${crop.width}/${crop.height};` : undefined}>
+        <img class:list={["h-auto w-full", crop && "absolute"]} style={imageStyle} src={asset(src)} alt={alt} width="1230" height="1030" loading="lazy" />
+      </div>
+      <span class="absolute right-3 bottom-3 inline-flex items-center gap-2 rounded-full border border-line bg-paper px-3 py-2 text-xs text-ink shadow-app">
+        <Expand size={14} strokeWidth={1.6} aria-hidden="true" /> Enlarge
+      </span>
+    </button>
+  </div>
+  <dialog class="m-0 h-full max-h-none w-full max-w-none overflow-hidden border-0 bg-paper p-0 text-ink" data-zoom-dialog aria-label={label}>
+    <div class="flex h-full flex-col">
+      <div class="site-container flex min-h-20 items-center justify-between gap-4 border-b border-line">
+        <p class="text-sm font-medium">{label}</p>
+        <button class="inline-flex size-11 items-center justify-center rounded-full border border-line" type="button" data-zoom-close aria-label="Close enlarged image"><X size={20} strokeWidth={1.6} aria-hidden="true" /></button>
+      </div>
+      <div class="min-h-0 flex-1 overflow-auto p-5 sm:p-8" data-zoom-scroll>
+        <img class="mx-auto h-auto w-[900px] max-w-none sm:w-full sm:max-w-6xl" src={asset(src)} alt={alt} width="1230" height="1030" />
+      </div>
+    </div>
+  </dialog>
+</app-image-viewer>
+
+<script>
+  class AppImageViewer extends HTMLElement {
+    connectedCallback(): void {
+      const open = this.querySelector<HTMLButtonElement>("[data-zoom-open]");
+      const close = this.querySelector<HTMLButtonElement>("[data-zoom-close]");
+      const dialog = this.querySelector<HTMLDialogElement>("[data-zoom-dialog]");
+      if (!open || !close || !dialog) return;
+
+      open.addEventListener("click", () => {
+        dialog.showModal();
+        open.setAttribute("aria-expanded", "true");
+      });
+      close.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+      dialog.addEventListener("close", () => {
+        open.setAttribute("aria-expanded", "false");
+        open.focus();
+      });
+    }
+  }
+
+  if (!customElements.get("app-image-viewer")) {
+    customElements.define("app-image-viewer", AppImageViewer);
+  }
+</script>

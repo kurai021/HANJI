@@ -5,6 +5,7 @@ export default defineConfig({
   site: "https://kurai021.github.io",
   base: "/HANJI",
   output: "static",
+  devToolbar: { enabled: false },
   vite: {
     plugins: [tailwindcss()]
   }
