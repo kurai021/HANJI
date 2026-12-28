@@ -45,6 +45,9 @@
   text-rendering: optimizeLegibility;
   --content: 82.5rem;
   --gutter: clamp(1.5rem, 5vw, 6rem);
+  --z-back-to-top: 30;
+  --z-header: 40;
+  --z-skip-link: 50;
 }
 
 :root[data-theme="dark"] {
@@ -116,8 +119,14 @@
 }
 
 @layer components {
-  .site-header {
+  .site-header,
+  .site-header-spacer {
     height: 5rem;
+  }
+
+  .site-header {
+    /* Keep the fixed header fully opaque over every content section. */
+    background-color: var(--color-paper);
   }
 
   .site-header.is-compact {
@@ -132,7 +141,8 @@
   }
 
   @media (width >= 64rem) {
-    .site-header {
+    .site-header,
+    .site-header-spacer {
       height: 6rem;
     }
 
