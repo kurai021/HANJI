@@ -6,6 +6,7 @@ pkgdesc='A local, keyboard-first, source-first Markdown editor'
 arch=('x86_64' 'aarch64')
 url='https://github.com/kurai021/HANJI'
 license=('Apache-2.0')
+makedepends=('libarchive')
 depends=(
   'gtk3'
   'libayatana-appindicator'
