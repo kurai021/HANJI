@@ -82,34 +82,39 @@ jobs:
             echo 'Unresolved shared library dependency detected.'
             exit 1
           fi
-          desktop_file=$(find /usr/share/applications -type f \\( -iname '*hanji*.desktop' -o -iname '*mdwriter*.desktop' \\) -print -quit)
+          desktop_file=$(find /usr/share/applications -type f \( -iname '*hanji*.desktop' -o -iname '*mdwriter*.desktop' \) -print -quit)
           test -n "$desktop_file"
           desktop-file-validate "$desktop_file"
 
       - name: Smoke test application startup
         run: |
-          su builder -s /bin/bash -c "dbus-run-session -- xvfb-run -a sh -c '
-            hanji >/tmp/hanji.log 2>&1 &
-            app_pid=$!
-            for attempt in $(seq 1 25); do
-              if xdotool search --onlyvisible --name HANJI >/dev/null 2>&1; then
-                kill "$app_pid" 2>/dev/null || true
-                wait "$app_pid" 2>/dev/null || true
-                exit 0
-              fi
-              if ! kill -0 "$app_pid" 2>/dev/null; then
-                wait "$app_pid" || true
-                cat /tmp/hanji.log
-                exit 1
-              fi
-              sleep 1
-            done
-            cat /tmp/hanji.log
-            kill "$app_pid" 2>/dev/null || true
-            wait "$app_pid" 2>/dev/null || true
-            echo "HANJI did not create a visible window."
-            exit 1
-          '"
+          cat > /tmp/hanji-smoke.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 hanji >/tmp/hanji.log 2>&1 &
+          app_pid=$!
+          for attempt in $(seq 1 25); do
+            if xdotool search --onlyvisible --name HANJI >/dev/null 2>&1; then
+              kill "$app_pid" 2>/dev/null || true
+              wait "$app_pid" 2>/dev/null || true
+              exit 0
+            fi
+            if ! kill -0 "$app_pid" 2>/dev/null; then
+              wait "$app_pid" || true
+              cat /tmp/hanji.log
+              exit 1
+            fi
+            sleep 1
+          done
+          cat /tmp/hanji.log
+          kill "$app_pid" 2>/dev/null || true
+          wait "$app_pid" 2>/dev/null || true
+          echo "HANJI did not create a visible window."
+          exit 1
+          EOF
+          chmod +x /tmp/hanji-smoke.sh
+          chown builder:builder /tmp/hanji-smoke.sh
+          su builder -s /bin/bash -c 'dbus-run-session -- xvfb-run -a /bin/bash /tmp/hanji-smoke.sh'
 
       - name: Verify clean removal
         run: |
