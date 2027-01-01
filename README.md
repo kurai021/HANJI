@@ -71,6 +71,13 @@ The prebuild step verifies version metadata before packaging. Release tags must
 match the canonical version exactly (for example, tag `26.12.2` for version
 `26.12.2`).
 
+### Arch Linux
+
+An Arch package recipe is maintained in [packaging/arch](packaging/arch/README.md).
+The `hanji-bin` package uses the official release payload and supports x86_64
+and aarch64. Its build and installation are checked in GitHub Actions before
+publishing updates to AUR.
+
 ## Documentation
 
 - [Documentation index](docs/README.md)

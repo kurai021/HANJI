@@ -1,0 +1,26 @@
+pkgbase = hanji-bin
+	pkgdesc = A local, keyboard-first, source-first Markdown editor
+	pkgver = 26.12.2
+	pkgrel = 1
+	url = https://github.com/kurai021/HANJI
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	makedepends = libarchive
+	depends = gtk3
+	depends = libayatana-appindicator
+	depends = librsvg
+	depends = openssl
+	depends = webkit2gtk-4.1
+	depends = xdotool
+	provides = hanji
+	conflicts = hanji
+	noextract = hanji-bin-26.12.2-amd64.deb
+	noextract = hanji-bin-26.12.2-arm64.deb
+	options = !debug
+	source_x86_64 = hanji-bin-26.12.2-amd64.deb::https://github.com/kurai021/HANJI/releases/download/26.12.2/HANJI_26.12.2_amd64.deb
+	sha256sums_x86_64 = edd6fc5466144772ad7297f4d2815ac21d4df227a5ae862f055155cc5280ac9f
+	source_aarch64 = hanji-bin-26.12.2-arm64.deb::https://github.com/kurai021/HANJI/releases/download/26.12.2/HANJI_26.12.2_arm64.deb
+	sha256sums_aarch64 = 0d40784ea41bbf5cad84a1edc09ddedd6bdb58318c94d1d77f043949cc9ef372
+
+pkgname = hanji-bin

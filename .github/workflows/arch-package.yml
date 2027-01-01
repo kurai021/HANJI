@@ -1,0 +1,130 @@
+name: Arch package
+
+on:
+  pull_request:
+    paths:
+      - 'packaging/arch/**'
+      - '.github/workflows/arch-package.yml'
+  push:
+    branches:
+      - master
+      - 'packaging/**'
+    paths:
+      - 'packaging/arch/**'
+      - '.github/workflows/arch-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build and test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ${{ matrix.image }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            image: archlinux:base-devel
+            keyring: archlinux
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            image: lfdevs/archlinuxarm:base-devel
+            keyring: archlinuxarm
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Update Arch and install test dependencies
+        run: |
+          pacman-key --init
+          pacman-key --populate ${{ matrix.keyring }}
+          pacman -Syu --noconfirm
+          pacman -S --needed --noconfirm \
+            namcap \
+            desktop-file-utils \
+            xorg-server-xvfb \
+            xorg-xauth \
+            xdotool \
+            dbus \
+            gtk3 \
+            libayatana-appindicator \
+            librsvg \
+            openssl \
+            webkit2gtk-4.1
+
+      - name: Prepare unprivileged package builder
+        run: |
+          useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - name: Verify package metadata
+        run: |
+          su builder -s /bin/bash -c \
+            "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --printsrcinfo > .SRCINFO.generated && diff -u .SRCINFO .SRCINFO.generated && rm .SRCINFO.generated"
+
+      - name: Build package
+        run: |
+          su builder -s /bin/bash -c \
+            "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm"
+
+      - name: Inspect package
+        working-directory: packaging/arch
+        run: |
+          namcap PKGBUILD
+          package_file=$(find . -maxdepth 1 -type f -name 'hanji-bin-[0-9]*.pkg.tar.*' -print -quit)
+          test -n "$package_file"
+          namcap "$package_file"
+          pacman -U --noconfirm "$package_file"
+          pacman -Qk hanji-bin
+          test -x /usr/bin/hanji
+          ldd /usr/bin/hanji | tee /tmp/hanji-ldd.txt
+          if grep -q 'not found' /tmp/hanji-ldd.txt; then
+            echo 'Unresolved shared library dependency detected.'
+            exit 1
+          fi
+          desktop_file=$(find /usr/share/applications -type f \( -iname '*hanji*.desktop' -o -iname '*mdwriter*.desktop' \) -print -quit)
+          test -n "$desktop_file"
+          desktop-file-validate "$desktop_file"
+
+      - name: Smoke test application startup
+        run: |
+          cat > /tmp/hanji-smoke.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 hanji >/tmp/hanji.log 2>&1 &
+          app_pid=$!
+          for attempt in $(seq 1 25); do
+            if xdotool search --onlyvisible --name HANJI >/dev/null 2>&1; then
+              kill "$app_pid" 2>/dev/null || true
+              wait "$app_pid" 2>/dev/null || true
+              exit 0
+            fi
+            if ! kill -0 "$app_pid" 2>/dev/null; then
+              wait "$app_pid" || true
+              cat /tmp/hanji.log
+              exit 1
+            fi
+            sleep 1
+          done
+          cat /tmp/hanji.log
+          kill "$app_pid" 2>/dev/null || true
+          wait "$app_pid" 2>/dev/null || true
+          echo "HANJI did not create a visible window."
+          exit 1
+          EOF
+          chmod +x /tmp/hanji-smoke.sh
+          chown builder:builder /tmp/hanji-smoke.sh
+          su builder -s /bin/bash -c 'dbus-run-session -- xvfb-run -a /bin/bash /tmp/hanji-smoke.sh'
+
+      - name: Verify clean removal
+        run: |
+          pacman -Rns --noconfirm hanji-bin
+          test ! -e /usr/bin/hanji
