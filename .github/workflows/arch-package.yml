@@ -79,7 +79,7 @@ jobs:
         working-directory: packaging/arch
         run: |
           namcap PKGBUILD
-          package_file=$(find . -maxdepth 1 -type f -name 'hanji-bin-*.pkg.tar.*' -print -quit)
+          package_file=$(find . -maxdepth 1 -type f -name 'hanji-bin-[0-9]*.pkg.tar.*' -print -quit)
           test -n "$package_file"
           namcap "$package_file"
           pacman -U --noconfirm "$package_file"
