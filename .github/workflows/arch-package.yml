@@ -22,7 +22,7 @@ jobs:
     name: Build and test (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     container:
-      image: archlinux:base-devel
+      image: ${{ matrix.image }}
     timeout-minutes: 30
 
     strategy:
@@ -31,8 +31,12 @@ jobs:
         include:
           - arch: x86_64
             runner: ubuntu-24.04
+            image: archlinux:base-devel
+            keyring: archlinux
           - arch: aarch64
             runner: ubuntu-24.04-arm
+            image: gmanka/archlinuxarm:base-devel
+            keyring: archlinuxarm
 
     steps:
       - name: Check out repository
@@ -40,7 +44,8 @@ jobs:
 
       - name: Update Arch and install test dependencies
         run: |
-          pacman -Sy --noconfirm archlinux-keyring
+          pacman-key --init
+          pacman-key --populate ${{ matrix.keyring }}
           pacman -Syu --noconfirm
           pacman -S --needed --noconfirm \
             namcap \
@@ -55,17 +60,18 @@ jobs:
             openssl \
             webkit2gtk-4.1
 
-      - name: Verify package metadata
-        working-directory: packaging/arch
-        run: |
-          makepkg --printsrcinfo > .SRCINFO.generated
-          diff -u .SRCINFO .SRCINFO.generated
-          rm .SRCINFO.generated
-
-      - name: Build package
+      - name: Prepare unprivileged package builder
         run: |
           useradd --create-home builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - name: Verify package metadata
+        run: |
+          su builder -s /bin/bash -c \
+            "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --printsrcinfo > .SRCINFO.generated && diff -u .SRCINFO .SRCINFO.generated && rm .SRCINFO.generated"
+
+      - name: Build package
+        run: |
           su builder -s /bin/bash -c \
             "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm"
 
