@@ -79,8 +79,10 @@ jobs:
         working-directory: packaging/arch
         run: |
           namcap PKGBUILD
-          namcap ./*.pkg.tar.zst
-          pacman -U --noconfirm ./*.pkg.tar.zst
+          package_file=$(find . -maxdepth 1 -type f -name 'hanji-bin-*.pkg.tar.*' -print -quit)
+          test -n "$package_file"
+          namcap "$package_file"
+          pacman -U --noconfirm "$package_file"
           pacman -Qk hanji-bin
           test -x /usr/bin/hanji
           ldd /usr/bin/hanji | tee /tmp/hanji-ldd.txt
