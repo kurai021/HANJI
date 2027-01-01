@@ -1,0 +1,116 @@
+name: Arch package
+
+on:
+  pull_request:
+    paths:
+      - 'packaging/arch/**'
+      - '.github/workflows/arch-package.yml'
+  push:
+    branches:
+      - master
+      - 'packaging/**'
+    paths:
+      - 'packaging/arch/**'
+      - '.github/workflows/arch-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build and test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: archlinux:base-devel
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Update Arch and install test dependencies
+        run: |
+          pacman -Sy --noconfirm archlinux-keyring
+          pacman -Syu --noconfirm
+          pacman -S --needed --noconfirm \
+            namcap \
+            desktop-file-utils \
+            xorg-server-xvfb \
+            xdotool \
+            dbus \
+            gtk3 \
+            libayatana-appindicator \
+            librsvg \
+            openssl \
+            webkit2gtk-4.1
+
+      - name: Verify package metadata
+        working-directory: packaging/arch
+        run: |
+          makepkg --printsrcinfo > .SRCINFO.generated
+          diff -u .SRCINFO .SRCINFO.generated
+          rm .SRCINFO.generated
+
+      - name: Build package
+        run: |
+          useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su builder -s /bin/bash -c \
+            "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm"
+
+      - name: Inspect package
+        working-directory: packaging/arch
+        run: |
+          namcap PKGBUILD
+          namcap ./*.pkg.tar.zst
+          pacman -U --noconfirm ./*.pkg.tar.zst
+          pacman -Qk hanji-bin
+          test -x /usr/bin/hanji
+          ldd /usr/bin/hanji | tee /tmp/hanji-ldd.txt
+          if grep -q 'not found' /tmp/hanji-ldd.txt; then
+            echo 'Unresolved shared library dependency detected.'
+            exit 1
+          fi
+          desktop_file=$(find /usr/share/applications -type f -iname '*hanji*.desktop' -print -quit)
+          test -n "$desktop_file"
+          desktop-file-validate "$desktop_file"
+
+      - name: Smoke test application startup
+        run: |
+          dbus-run-session -- xvfb-run -a sh -c '
+            hanji >/tmp/hanji.log 2>&1 &
+            app_pid=$!
+            for attempt in $(seq 1 25); do
+              if xdotool search --onlyvisible --name HANJI >/dev/null 2>&1; then
+                kill "$app_pid" 2>/dev/null || true
+                wait "$app_pid" 2>/dev/null || true
+                exit 0
+              fi
+              if ! kill -0 "$app_pid" 2>/dev/null; then
+                wait "$app_pid" || true
+                cat /tmp/hanji.log
+                exit 1
+              fi
+              sleep 1
+            done
+            cat /tmp/hanji.log
+            kill "$app_pid" 2>/dev/null || true
+            wait "$app_pid" 2>/dev/null || true
+            echo "HANJI did not create a visible window."
+            exit 1
+          '
+
+      - name: Verify clean removal
+        run: |
+          pacman -Rns --noconfirm hanji-bin
+          test ! -e /usr/bin/hanji
