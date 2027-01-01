@@ -1,0 +1,41 @@
+# Maintainer: Richard Armuelles <kurai021@users.noreply.github.com>
+pkgname=hanji-bin
+pkgver=26.12.2
+pkgrel=1
+pkgdesc='A local, keyboard-first, source-first Markdown editor'
+arch=('x86_64' 'aarch64')
+url='https://github.com/kurai021/HANJI'
+license=('Apache-2.0')
+depends=(
+  'gtk3'
+  'libayatana-appindicator'
+  'librsvg'
+  'openssl'
+  'webkit2gtk-4.1'
+  'xdotool'
+)
+provides=('hanji')
+conflicts=('hanji')
+
+source_x86_64=("${pkgname}-${pkgver}-amd64.deb::${url}/releases/download/${pkgver}/HANJI_${pkgver}_amd64.deb")
+source_aarch64=("${pkgname}-${pkgver}-arm64.deb::${url}/releases/download/${pkgver}/HANJI_${pkgver}_arm64.deb")
+sha256sums_x86_64=('edd6fc5466144772ad7297f4d2815ac21d4df227a5ae862f055155cc5280ac9f')
+sha256sums_aarch64=('0d40784ea41bbf5cad84a1edc09ddedd6bdb58318c94d1d77f043949cc9ef372')
+
+package() {
+  local deb_file data_archive
+
+  deb_file=$(find "$srcdir" -maxdepth 1 -type f -name '*.deb' -print -quit)
+  [[ -n "$deb_file" ]] || {
+    error 'Could not find the upstream Debian package.'
+    return 1
+  }
+
+  data_archive=$(bsdtar -tf "$deb_file" | grep -E '^data\.tar\.(gz|xz|zst|bz2)$' | head -n1)
+  [[ -n "$data_archive" ]] || {
+    error 'Could not find the payload archive inside the Debian package.'
+    return 1
+  }
+
+  bsdtar -xOf "$deb_file" "$data_archive" | bsdtar -xpf - -C "$pkgdir"
+}
