@@ -81,7 +81,7 @@ jobs:
             echo 'Unresolved shared library dependency detected.'
             exit 1
           fi
-          desktop_file=$(find /usr/share/applications -type f -iname '*hanji*.desktop' -print -quit)
+          desktop_file=$(find /usr/share/applications -type f \\( -iname '*hanji*.desktop' -o -iname '*mdwriter*.desktop' \\) -print -quit)
           test -n "$desktop_file"
           desktop-file-validate "$desktop_file"
 
