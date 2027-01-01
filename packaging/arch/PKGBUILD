@@ -32,13 +32,13 @@ package() {
 
   deb_file=$(find "$srcdir" -maxdepth 1 -name '*.deb' -print -quit)
   [[ -n "$deb_file" ]] || {
-    error 'Could not find the upstream Debian package.'
+    printf '==> ERROR: Could not find the upstream Debian package.\n' >&2
     return 1
   }
 
   data_archive=$(bsdtar -tf "$deb_file" | grep -E '^data\.tar\.(gz|xz|zst|bz2)$' | head -n1)
   [[ -n "$data_archive" ]] || {
-    error 'Could not find the payload archive inside the Debian package.'
+    printf '==> ERROR: Could not find the payload archive inside the Debian package.\n' >&2
     return 1
   }
 
